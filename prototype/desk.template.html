@@ -1102,7 +1102,12 @@ function descText(st, k, ch) {
 }
 function descRows(c, st, k, ch, editing, afterLabel) {
   const was = (ch.existing || []).join(" ").trim(), text = descText(st, k, ch);
-  const refs = links => srcIdxOf(c, links).map(r => `<button class="ref" data-act="csrc" data-i="${r}" title="Said by source ${r + 1}">${r + 1}</button>`).join("");
+  // every sentence from the same article(s): name them once under the box, not after each sentence
+  const keys = ch.rows.map((r, j) => [r, j]).filter(([r, j]) => rowOn(st, k, j, r))
+    .map(([r, j]) => srcIdxOf(c, wordingOf(r, rowText(st, k, j, r)).sources).join(","));
+  const one = keys.length > 1 && keys[0] && keys.every(x => x === keys[0]) ? keys[0].split(",").map(Number) : null;
+  const badge = r => `<button class="ref" data-act="csrc" data-i="${r}" title="Said by source ${r + 1}">${r + 1}</button>`;
+  const refs = links => one ? "" : srcIdxOf(c, links).map(r => `<button class="ref" data-act="csrc" data-i="${r}" title="Said by source ${r + 1}">${r + 1}</button>`).join("");
   const x = (j, on) => `<button class="x" data-act="drow" data-j="${j}" title="${on ? "Leave this out" : "Put this back"}">${on ? "&times;" : "&#8634;"}</button>`;
   const head = `${afterLabel}<button class="editbtn ${editing ? "on" : ""}" data-act="edit">${editing ? "Done" : "&#9998; Edit"}</button></div>`;
   if (editing) return `${head}<div class="row"><textarea class="dta" aria-label="The text after you accept">${esc(text)}</textarea>
@@ -1140,7 +1145,8 @@ function descRows(c, st, k, ch, editing, afterLabel) {
   const more = left.length ? `<div class="dlead">Left out to keep within five sentences:</div>` + left.map(([r, j]) =>
     `<div class="dmore"><button class="dbtn" data-act="drow" data-j="${j}">+ Add</button>${esc(r.text)} <span>${refsTxt(c, r.sources)}</span></div>`).join("") : "";
   const disagree = (ch.disagree || []).map(d => `<div class="note">The sources disagree on ${esc(d.about)}: ${d.values.map(v => `<b>${esc(v.value)}</b> <span>${refsTxt(c, v.sources)}</span>`).join(", ")}. Add the one you trust with Edit.</div>`).join("");
-  return `${disagree}${head}${box}${differ}${also}${more}`;
+  const from = one ? `<div class="dalso">Every sentence from source ${one.map(badge).join(" ")}</div>` : "";
+  return `${disagree}${head}${box}${from}${differ}${also}${more}`;
 }
 // a hand-edited description, shown against what TTE has: new sentences green, dropped ones struck
 function sentDiff(was, now) {
