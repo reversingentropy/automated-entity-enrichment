@@ -275,5 +275,5 @@ def test_an_accepted_change_carries_every_article_behind_what_was_kept(tmp_path)
             .replace("/*__INDEX__*/{ index: [], npt: {} }", blob({"index": FIXTURE["index"], "npt": FIXTURE["npt"]}))
             .replace("</body>", probe))
     got = json.loads(run(page, tmp_path, "#c=0&s=change&i=0&cand=0"))
-    assert got["all"].split("\n") == [s[0], s[2]]              # one per line, the one on screen first
-    assert got["kept"].split("\n") == [s[0]]                   # a sentence left out takes its article with it
+    assert got["all"] == f"{s[0]} | {s[2]}"                    # joined with " | ", the one on screen first
+    assert got["kept"] == s[0]                                 # a sentence left out takes its article with it

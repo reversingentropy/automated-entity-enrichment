@@ -231,7 +231,7 @@ Article URL, Reviewer, Timestamp and Status, grouped by reviewer. A record
 to create carries the Key Vocabulary and the values the reviewer chose on the desk. Each reviewer
 applies their own rows in TTE by hand and sets **Status** to Done. A record
 reported by several articles is one card, so each change appears once, with
-every article behind what was kept in its Article URL cell, one per line. Test
+every article behind what was kept in its Article URL cell, joined with " | ". Test
 accounts are left out.
 
 ## Results: done in TTE

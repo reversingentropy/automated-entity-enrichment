@@ -1833,7 +1833,7 @@ function srcFor(c, st, k, ch) {
   const si = st.csrc[k] != null && sup.includes(st.csrc[k]) ? st.csrc[k] : (base.includes(fromIdx) ? fromIdx : base[0]);
   return { sup, si };
 }
-// Every article behind what the reviewer kept, the one on screen first, one per line: the Article URL a cataloguer
+// Every article behind what the reviewer kept, the one on screen first, joined with " | ": the Article URL a cataloguer
 // checks the change against. One link left the rest unchecked: Menon's description cited source 4, and its sentence
 // on his retiring came only from source 6. A sentence or value left out with × takes its articles with it.
 function linksOf(c, st, k, ch, si) {
@@ -1848,7 +1848,7 @@ function linksOf(c, st, k, ch, si) {
     });
   }
   if (!idx.length) idx = srcFor(c, st, k, ch).sup;
-  return [...new Set([si].concat(idx.sort((a, b) => a - b)))].map(i => (c.sources[i] || {}).link).filter(Boolean).join("\n");
+  return [...new Set([si].concat(idx.sort((a, b) => a - b)))].map(i => (c.sources[i] || {}).link).filter(Boolean).join(" | ");
 }
 const acceptedOf = (c, st, ch, k) => {
   const si = srcFor(c, st, k, ch).si, src = c.sources[si] || {};
@@ -2343,7 +2343,7 @@ const changesRows = L => {
     if (x.kind === "created") {
       // a new record is built from every article on its card: each one, the one on screen first
       const card = CARDS.find(c => c.key === x.key);
-      if (card) tail[0] = [...new Set([x.link].concat(card.sources.map(s => s.link)))].filter(Boolean).join("\n");
+      if (card) tail[0] = [...new Set([x.link].concat(card.sources.map(s => s.link)))].filter(Boolean).join(" | ");
       // The record under its English name, in TTE's English vocabulary; a name the article gives in another language
       // is TTE's link from it (ENGtoCHI and so on), where TTE keeps that language. A decision from before the desk
       // saved the names or the vocabulary has the model's.

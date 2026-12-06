@@ -19,8 +19,6 @@ from src.shared.names import DELIMITER
 HEADERS = ["UID", "Descriptor", "Key Vocabulary", "Attribute", "Current Value",
            "Suggested Value", "Article URL", "Reviewer", "Timestamp", "Status"]
 SGT = dt.timezone(dt.timedelta(hours=8))
-# Several articles behind one change go in its Article URL cell, one per line.
-DELIMITER_LINE = "\n"
 
 # The desk's own test: a name in Chinese, Malay-Jawi or Tamil script.
 _NON_LATIN = re.compile(r"[^\x00-\x7FÀ-ɏ\s.,'’()\-]")
@@ -74,8 +72,8 @@ def rows_for(decisions: list[dict], cards: dict[str, dict], vocab_of: dict[str, 
         # Marked on the desk once the change is made in TTE.
         status = "Done" if d.get("done") else ""
         src = (card.get("sources") or [{}])[0]
-        # A new record is built from every article on its card: each one, the one on screen first, one per line.
-        every = DELIMITER_LINE.join(dict.fromkeys(l for l in [d.get("link")] + [s.get("link") for s in card.get("sources") or []] if l))
+        # A new record is built from every article on its card: each one, the one on screen first, joined as TTE joins a list.
+        every = DELIMITER.join(dict.fromkeys(l for l in [d.get("link")] + [s.get("link") for s in card.get("sources") or []] if l))
 
         def add(sheet, uid, name, vocab, attr, current, proposed, link):
             key = (uid or name, attr, proposed)
@@ -140,7 +138,7 @@ def write(existing: list[list], new: list[list], path: Path, headers: list[str] 
     and filters it as one.
     """
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font
+    from openpyxl.styles import Font
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
 
@@ -157,8 +155,7 @@ def write(existing: list[list], new: list[list], path: Path, headers: list[str] 
             for c, value in enumerate(row, start=1):
                 if isinstance(value, dt.date):
                     ws.cell(row=r, column=c).number_format = "d/m/yyyy"
-                elif isinstance(value, str) and "\n" in value:
-                    ws.cell(row=r, column=c).alignment = Alignment(wrap_text=True, vertical="top")
+
         ws.freeze_panes = "A2"
         for n, name in enumerate(headers, start=1):
             ws.column_dimensions[get_column_letter(n)].width = WIDTHS.get(name, 16)

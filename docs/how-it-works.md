@@ -628,7 +628,7 @@ spreadsheets, and a person makes each change in TTE.
   Attribute, Current Value, Suggested Value, Article URL, Reviewer,
   Timestamp, Status. The reviewer sets Status to Done once the change is in
   TTE. Test accounts are left out. Article URL lists every article behind
-  what the reviewer kept, one per line, the one on screen first; a sentence
+  what the reviewer kept, joined with " | ", the one on screen first; a sentence
   or value left out takes its articles with it. A new record lists every
   article on its card.
 - **The Downloads page** on the desk: the approved changes (one row per
