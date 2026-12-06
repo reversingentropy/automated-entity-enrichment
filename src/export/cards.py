@@ -1237,6 +1237,11 @@ def build_cards(include_new: bool = True, backfill: bool = False,
             if u["field"] in ENGLISH_ONLY and all(_covered(u["field"], v, held) for v in _values(value)):
                 continue
             u = {**u, "value": value}
+            # A description is prose, however the model labelled it. The Purple Parade's came as an
+            # addition to a list, as its record had none, and the desk offered it as a one-line chip.
+            if u["field"] == "Description" and u["strategy"] == "APPEND":
+                u = {**u, "strategy": "MERGE",
+                     "value": value if value.startswith(before.strip()) else f"{before.strip()} {value}".strip()}
             change = {
                 "field": u["field"],
                 "verb": VERB.get(u["strategy"], u["strategy"]),
@@ -1249,7 +1254,7 @@ def build_cards(include_new: bool = True, backfill: bool = False,
             # joins a list rather than replacing text.
             # A diff over "22" -> "25" is noise; a plain before-and-after says
             # it. Only prose earns the comparison machinery.
-            if u["strategy"] in ("MERGE", "REPLACE") and len(before) >= 60:
+            if u["strategy"] in ("MERGE", "REPLACE") and (len(before) >= 60 or u["field"] == "Description"):
                 # Job 3 applies this same judgement when it stores a proposal,
                 # but these rows were written before it existed. Re-checking
                 # here keeps a reviewer from spending attention on a rewrite

@@ -373,3 +373,22 @@ def test_an_account_made_on_the_page_waits_until_approved_and_gets_no_mail():
     assert not is_waiting(user("2026-10-24T01:00:00Z", test=True), since)
     assert not is_waiting(user("2026-10-01T01:00:00Z"), since)                 # made before sql/20
     assert not is_waiting(user("2026-10-24T01:00:00Z"), None)                  # sql/20 not run yet
+
+
+def test_every_article_behind_a_change_is_on_the_sheet(tmp_path):
+    """A change several articles back carries each, one per line, wrapped so Excel shows them all."""
+    from openpyxl import load_workbook
+    from src.export.weekly import rows_for, write
+
+    a, b = "https://www.straitstimes.com/a", "https://www.zaobao.com.sg/b"
+    cards = {"5": {"key": "new:ORGANISATION:Kampung Senang", "entity": "Kampung Senang", "type": "ORGANISATION", "pids": [5],
+                   "sources": [{"link": a}, {"link": b}], "newsFields": [{"key": "Year Started (yyyy)", "value": "1999"}]},
+             "6": {"key": "uid:1", "entity": "Rena Lee", "type": "PERSON", "pids": [6], "sources": [{"link": a}, {"link": b}]}}
+    decisions = [{"pid": 5, "verdict": "approve", "chose": "new-entity", "reviewer": "R", "at": "2026-10-24T03:00:00Z", "link": b},
+                 {"pid": 6, "verdict": "approve", "chose": "1", "record": "Lee, Rena", "reviewer": "R", "at": "2026-10-24T03:00:00Z",
+                  "rows": [{"field": "Affiliations(groupName)", "current": "", "proposed": "Permanent Court of Arbitration", "from": f"{a}\n{b}"}]}]
+    existing, new = rows_for(decisions, cards, {})
+    assert new[0][6] == f"{b}\n{a}"                       # a new record: every article on its card, the one on screen first
+    assert existing[0][6] == f"{a}\n{b}"                  # a change: the articles the desk recorded
+    path = write(existing, new, tmp_path / "week.xlsx")
+    assert load_workbook(path)["Existing entities"].cell(row=2, column=7).alignment.wrap_text

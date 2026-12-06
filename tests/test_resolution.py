@@ -1469,3 +1469,40 @@ def test_one_record_under_two_names_earns_the_credit():
     stated = [("st", {"Affiliations(groupName)": "MediaCorp Pte Ltd"}), ("zb", {"Affiliations(groupName)": "新传媒 (Mediacorp)"})]
     out = collapse(credit_every_source([{**base, "adding": "MediaCorp Pte Ltd", "from": "st"}], stated, lambda f, a, b: True))
     assert out[0]["perValue"][0]["sources"] == ["st", "zb"]
+
+
+def test_a_description_is_text_however_the_model_labels_it(monkeypatch):
+    """The Purple Parade's record had no description, the model proposed one as an addition to a list, and the
+    desk offered it as a one-line chip whose Edit box showed a few words of the paragraph."""
+    from src.export import cards
+
+    event = {"uid": "20612824", "name": "The Purple Parade", "entity_type": "EVENT", "fields": {"SN": "Ground-up movement."}}
+    hit = {"canonical_uid": event["uid"], "canonical_name": event["name"], "similarity": 1,
+           "matched_via": "The Purple Parade", "matched_name": "The Purple Parade", "canonical_fields": event["fields"]}
+    text = "The Purple Parade is an annual parade. Its 2026 edition was postponed to 2027."
+    entities = [{"id": 1, "article_id": 1, "entity_name": "The Purple Parade", "entity_name_en": None, "entity_type": "EVENT",
+                 "summary": "Postponed.", "evidence": "The Purple Parade has been postponed.", "fields": {},
+                 "backfill": False, "role": "subject"}]
+    tables = {"extracted_entities": entities, "candidate_matches": [
+        {"id": 9, "extracted_id": 1, "resolution_action": "MATCH_AND_UPDATE", "matched_uid": event["uid"],
+         "reasoning": "Exact name match.", "candidates": [hit], "duplicate_uids": [],
+         "field_updates": [{"field": "Description", "strategy": "APPEND", "value": text}]}]}
+
+    class Query:
+        def __init__(self, table): self.table = table
+        def select(self, *_): return self
+    class Client:
+        def from_(self, table): return Query(table)
+    monkeypatch.setattr(cards, "get_client", lambda: Client())
+    monkeypatch.setattr(cards, "fetch_all", lambda build, **kw: tables[build().table])
+    monkeypatch.setattr(cards, "column_exists", lambda *a: True)
+    monkeypatch.setattr(cards, "_by_id", lambda table, column, ids, select:
+                        {1: {"id": 1, "title": "Purple Parade postponed", "url": "https://st/1", "pubDate": "2026-10-16"}}
+                        if table == "article" else {event["uid"]: event})
+
+    dealt, _ = cards.build_cards(index=[], variants=[])
+    note = next(ch for ch in dealt[0]["changes"] if ch["field"] == "Description")
+    assert note["strategy"] == "MERGE" and note["diff"] and note["adding"] == text
+    assert [r["text"] for r in note["rows"]] == ["The Purple Parade is an annual parade.",
+                                                 "Its 2026 edition was postponed to 2027."]
+    assert not dealt[0].get("unaccounted")

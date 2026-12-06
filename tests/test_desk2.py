@@ -251,3 +251,29 @@ def test_a_description_is_one_row_per_new_fact(tmp_path):
     assert "Left out to keep within five sentences" in got and "+ Add" in got
     assert "Ambassador-at-Large from 1990 1990 to 2026" in got   # "from" kept, "1990" struck and "Correct it" not in got
     assert "in August 2026." in got.split("Left out")[0] and "Ramon Magsaysay" in got.split("Left out")[1]
+
+
+@needs_chrome
+def test_an_accepted_change_carries_every_article_behind_what_was_kept(tmp_path):
+    """Menon's description cited source 4 on the sheet, and its sentence on his retiring came only from source 6."""
+    import copy
+    from src.export.cards import collapse, description_rows
+    c = copy.deepcopy(next(x for x in FIXTURE["cards"] if x["entity"] == "Tommy Koh"))
+    s = [x["link"] for x in c["sources"]]
+    before = "Diplomat and law professor."
+    desc = lambda add, src: {"field": "Description", "strategy": "MERGE", "existing": [before], "adding": before + " " + add, "from": src}
+    c["changes"] = collapse([desc("He retired in August 2026.", s[0]), desc("He won the Ramon Magsaysay Award in 2026.", s[2])])
+    description_rows(c, c["changes"][0], {})
+    probe = """<script>setTimeout(() => { try {
+      const c = CARDS[0], st = stOf(c), rows = rowsFor(c, chosenOpt(c, st)), k = rows.findIndex(r => r.field === "Description");
+      const all = acceptedOf(c, st, rows[k], k).link;
+      const j = rows[k].rows.findIndex(r => /Magsaysay/.test(r.text)); st.drow = { [k + ":" + j]: false };
+      const kept = acceptedOf(c, st, rows[k], k).link;
+      const pre = document.querySelector("#selftest"); pre.hidden = false; pre.textContent = JSON.stringify({ all, kept });
+    } catch (e) { document.querySelector("#selftest").textContent = "ERROR " + e; } }, 300);</script></body>"""
+    page = (TEMPLATE.read_text(encoding="utf-8").replace("/*__CARDS__*/[]", blob([c]))
+            .replace("/*__INDEX__*/{ index: [], npt: {} }", blob({"index": FIXTURE["index"], "npt": FIXTURE["npt"]}))
+            .replace("</body>", probe))
+    got = json.loads(run(page, tmp_path, "#c=0&s=change&i=0&cand=0"))
+    assert got["all"].split("\n") == [s[0], s[2]]              # one per line, the one on screen first
+    assert got["kept"].split("\n") == [s[0]]                   # a sentence left out takes its article with it
