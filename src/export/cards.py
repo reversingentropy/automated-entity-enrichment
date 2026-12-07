@@ -1313,6 +1313,9 @@ def build_cards(include_new: bool = True, backfill: bool = False,
                 # Which clipping first carried each fact, so the desk can put
                 # that clipping, and only that one, beside the pencil note.
                 "newsFrom": {k: (article.get("url") or title) for k in (entity.get("fields") or {})},
+                # Every clipping that gave each fact: a reviewer is shown a new
+                # record's field only if one of them is in a language they read.
+                "newsSaid": {k: [article.get("url") or title] for k in (entity.get("fields") or {})},
                 "newsSays": summary,
                 "options": options,
                 "picked": p.get("matched_uid") or "",
@@ -1356,6 +1359,9 @@ def build_cards(include_new: bool = True, backfill: bool = False,
         for key, value in (entity.get("fields") or {}).items():
             card["newsRaw"].setdefault(key, value)
             card["newsFrom"].setdefault(key, article.get("url") or title)
+            said = card["newsSaid"].setdefault(key, [])
+            if (article.get("url") or title) not in said:
+                said.append(article.get("url") or title)
 
     # Every person's evidence sentence, by article: where a change whose own
     # person's sentence does not back it finds one that does.

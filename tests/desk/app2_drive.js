@@ -303,7 +303,11 @@
     const rc = F.deck.find(d => d.key === F.theirReview).card;
     rc.pids.push(99999);
     rc.sources.push({ pid: 99999, link: "https://www.zaobao.com/news/singapore/story20261231-1", date: "2026-12-31", article: "new", says: "", quote: "", original: "", name: rc.entity });
-    rc.changes.push({ ...F.newChange, from: "https://www.zaobao.com/news/singapore/story20261231-1", supporters: ["https://www.zaobao.com/news/singapore/story20261231-1"] });
+    // every source of the new change is the new article, its values' too: what the decided article said is not asked again
+    const newLink = "https://www.zaobao.com/news/singapore/story20261231-1";
+    rc.changes.push({ ...F.newChange, from: newLink, supporters: [newLink],
+                      perValue: (F.newChange.perValue || []).map(p => ({ ...p, sources: [newLink] })),
+                      saidBy: (F.newChange.saidBy || []).map(x => ({ ...x, from: newLink })) });
     CARDS.find(c => c.key === F.theirReview).pids = rc.pids.slice();
     Object.assign(CARDS.find(c => c.key === F.theirReview), JSON.parse(JSON.stringify(rc)));
     act("start"); await settled();
@@ -313,6 +317,52 @@
     out.reopenedNote = /Decided before by Jo/.test(stage());
     out.reopenedShowsNewArticle = back && back.sources[stOf(back).src].pid === 99999;
     act("stopnow");
+    // Only what an article in the reviewer's languages says (sql/23_desk_languages.sql). One record, a Zaobao and a
+    // Tamil Murasu article: awards only in Chinese, a title only in Tamil, affiliations one from each. A reader of
+    // English and Chinese is asked the awards and the Chinese affiliation, and their decision leaves the Tamil
+    // article's proposal open; a reader of Tamil is then dealt the record for the title and the Tamil affiliation.
+    {
+      const zl = "https://www.zaobao.com/news/singapore/story20270101-1", tl = "https://www.tamilmurasu.com.sg/singapore/story20270101-2";
+      const lk = "uid:lang-test", base = JSON.parse(JSON.stringify(cOf(F.mixed)));
+      const src = (pid, link) => ({ pid, link, date: "2027-01-01", article: "a", says: "", quote: "q", original: "", name: base.entity });
+      const one = (field, link, value) => ({ field, strategy: "APPEND", verb: "Add to", existing: [], adding: value, result: value, from: link,
+                                             supporters: [link], saidBy: [{ from: link, value }], perValue: [{ value, sources: [link], variants: [] }] });
+      const lcard = { ...base, key: lk, pids: [88001, 88002], sources: [src(88001, zl), src(88002, tl)], isNew: false, isFlag: false,
+                      changes: [one("Awards", zl, "Medal Z"), one("Title", tl, "Title T"),
+                                { ...one("Affiliations(groupName)", zl, "Org Z | Org T"), supporters: [zl, tl],
+                                  saidBy: [{ from: zl, value: "Org Z" }, { from: tl, value: "Org T" }],
+                                  perValue: [{ value: "Org Z", sources: [zl], variants: [] }, { value: "Org T", sources: [tl], variants: [] }] }] };
+      F.deck.push({ key: lk, card: JSON.parse(JSON.stringify(lcard)) }); CARDS.push(JSON.parse(JSON.stringify(lcard)));
+      const lc = cOf(lk), lo = () => ordered(lc).find(o => o.uid === lc.picked) || ordered(lc)[0];
+      const fieldsAsked = () => rowsFor(lc, lo()).map(r => r.field + "=" + (r.vals0 || splitVals(r.adding)).join("+")).sort().join(",");
+      langs = ["en", "zh"];
+      out.langChineseAsked = fieldsAsked() === "Affiliations(groupName)=Org Z,Awards=Medal Z";
+      out.langLeftForTamil = [...leftLinks(lc, lo())].join() === tl && /left for a reader of Tamil/.test(cardNote(lc));
+      act("start"); await settled();
+      out.langChineseDealt = DEALT === lk;
+      if (out.langChineseDealt) await decideThrough();
+      const rv = pid => F.reviews.filter(r => r.pid === pid);
+      out.langTamilLeftOpen = rv(88001).length === 1 && rv(88002).length === 0;
+      if (!out.langTamilLeftOpen) out.langTamilDetail = [rv(88001).length, rv(88002).length, F.rpcs.slice(-4)];
+      act("stopnow"); await settled();
+      // a reader of Chinese is not dealt it again; a reader of Tamil is, for what only Tamil Murasu says
+      out.langNotBackToChinese = !openFor(lc);
+      langs = ["ta"];
+      out.langOpenForTamil = openFor(lc);
+      out.langTamilAsked = fieldsAsked() === "Affiliations(groupName)=Org T,Title=Title T";
+      act("start"); await settled();
+      out.langTamilDealt = DEALT === lk && /Waiting for a reader of Tamil/.test(stage());
+      act("stopnow"); await settled();
+      langs = ["en", "zh"];
+      // a new record: a field only the Tamil article gives is not shown, not created, and kept as left out
+      const nb = JSON.parse(JSON.stringify(CARDS.find(c => c.isNew)));
+      const nc = { ...nb, key: "new:lang-test", sources: [src(88003, zl), src(88004, tl)], pids: [88003, 88004],
+                   newsFields: [{ key: "Occupation", value: "Writer" }, { key: "Awards", value: "Medal T" }],
+                   newsSaid: { Occupation: [zl], Awards: [tl] }, newsFrom: { Occupation: zl, Awards: tl } };
+      const nst = fresh(nc);
+      out.langNewFieldsShown = finalFields(nc, nst).map(f => f.key).join() === "Occupation"
+        && leftOutOf(nc, nst).some(x => x.field === "Awards" && x.unread) && /left out of the new record/.test(cardNote(nc));
+    }
     // each person's count, for fairness
     PAGE = "results"; VIEW = "team"; draw();
     out.perPerson = /Who decided how many/.test(stage()) && /Alex/.test(stage()) && /Jo/.test(stage());

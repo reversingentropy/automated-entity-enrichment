@@ -55,7 +55,8 @@ def db():
             run_sql((ROOT / f).read_text(encoding="utf-8"))
         run_sql("insert into auth.users (id) values " + ",".join(f"('{u}')" for u in (A, B, C, TESTER)))
         # sql/20 after the accounts above, as on the live project: those were made before it, so they are approved
-        for f in ("sql/20_self_signup.sql", "sql/20_self_signup.sql", "sql/21_drop_unused.sql", "sql/21_drop_unused.sql"):
+        for f in ("sql/20_self_signup.sql", "sql/20_self_signup.sql", "sql/21_drop_unused.sql", "sql/21_drop_unused.sql",
+                  "sql/23_desk_languages.sql", "sql/23_desk_languages.sql"):
             run_sql((ROOT / f).read_text(encoding="utf-8"))
         yield
     finally:
@@ -120,6 +121,23 @@ def test_the_next_record_is_the_newest_in_your_languages_and_type_and_you_hold_o
         call(A, "take_next", langs("en", "zh"))
         call(A, "take_next", langs("en"), "'organisations'")
     assert list(holds().values()) == [A]
+
+
+def test_a_record_is_dealt_only_for_a_proposal_in_a_language_you_read(db):
+    """sql/23: a Chinese and a Tamil article on one record. A reader of Chinese is dealt it for the Chinese article's
+    proposal; once that is decided, only a reader of Tamil is dealt it, for the Tamil article's."""
+    zh, ta = "https://www.zaobao.com/news/singapore/s1", "https://www.tamilmurasu.com.sg/singapore/s2"
+    card = {"key": "mixed", "i": 0, "pids": [71, 72], "isNew": False,
+            "sources": [{"pid": 71, "link": zh, "date": "2026-10-12"}, {"pid": 72, "link": ta, "date": "2026-10-12"}]}
+    run_sql("truncate public.claims, public.reviews; delete from public.deck;"
+            f"insert into public.deck (key, type, entity, card) values ('mixed', 'PERSON', 'mixed', {lit(json.dumps(card))}::jsonb);")
+    assert call(A, "take_next", langs("ta")) == "mixed"                    # either reader may start it
+    call(A, "release_card", "'mixed'")
+    assert call(B, "take_next", langs("en", "zh")) == "mixed"
+    assert call(B, "decide", "'mixed'", rows(71))["saved"] == 1            # the Chinese reader decides what they read
+    assert call(B, "take_next", langs("en", "zh")) is None                  # nothing left on it for them
+    assert call(C, "take_next", langs("en", "zh")) is None                  # nor for any reader of Chinese
+    assert call(C, "take_next", langs("ta")) == "mixed"                     # a reader of Tamil is dealt it
 
 
 def test_changes_to_records_tte_has_come_before_records_to_create(db):

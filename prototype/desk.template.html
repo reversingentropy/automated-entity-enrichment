@@ -844,7 +844,14 @@ function variantRow(c, o) {
   return { field: "Non-English name", strategy: "APPEND", verb: "Add", adding: c.entity, existing: [...new Set(held.filter(n => lang !== "MAY" && nameLang(n) === lang))],
            result: c.entity, from: src.link || "", variant: true };
 }
-const rowsFor = (c, o) => o ? mergeDates(mergeRows((reopened(c) ? [] : (o.extra || [])).concat(o.uid === c.picked ? onlyNew(c, c.changes) : []).map(asReplace).map(asProse)), o, c).concat((!reopened(c) && variantRow(c, o)) || []) : [];
+// Everything a card could ask about one record, before what this reviewer may decide is taken out of it.
+const rawRows = (c, o) => !o ? [] : (reopened(c) ? [] : (o.extra || [])).concat(o.uid === c.picked ? c.changes : [])
+  .concat((!reopened(c) && variantRow(c, o)) || []);
+const rowsFor = (c, o) => {
+  if (!o) return [];
+  const all = rawRows(c, o).map(ch => limitTo(c, ch)).filter(Boolean), variant = all.filter(ch => ch.variant);
+  return mergeDates(mergeRows(all.filter(ch => !ch.variant).map(asReplace).map(asProse)), o, c).concat(variant);
+};
 const chosenOpt = (c, st) => ordered(c)[st.chosen != null ? st.chosen : st.cand];
 let NAMEIDX = null;
 const idxHas = v => { if (!NAMEIDX) NAMEIDX = new Set(INDEX.map(r => normVal(r[1]))); return NAMEIDX.has(normVal(v)); };
@@ -945,21 +952,38 @@ const hasOther = c => !!c.entityEn && c.entity !== c.entityEn;
 const vocabFor = (c, st) => st.vocab || vocabOf(st.ctype || c.type);
 const namesOf = (c, st) => {
   const nv = st.nval || {}, en = String(nv["name:en"] || "").trim();
-  return { name: en || c.entityEn || c.entity, variant: hasOther(c) ? (nv["name:zh"] != null ? nv["name:zh"] : c.entity).trim() : "" };
+  return { name: en || c.entityEn || c.entity, variant: hasOther(c) && variantShown(c) ? (nv["name:zh"] != null ? nv["name:zh"] : c.entity).trim() : "" };
 };
+// ---- a new record: only what an article the reviewer reads gives ---------------------------------------------------
+// As for a change (limitTo): a field only an article in another language gives is not shown and not created, and the
+// decision keeps it as left out, for a reader of that language to add later. A record is created in one go, so there
+// is nothing to leave open. newsSaid lists every article that gave the field; a card built before it, the first.
+const fieldLinks = (c, key) => ((c.newsSaid || {})[key] || [(c.newsFrom || {})[key]]).filter(Boolean);
+const fieldShown = (c, f) => { const l = fieldLinks(c, f.key); return !l.length || l.some(readsLink); };
+// The name in another script, only for a reader of that script.
+const variantShown = c => { const l = SOURCE_LANG[nameLang(c.entity, c)]; return !l || !langs || langs.includes(l); };
+function newLeftLinks(c) {
+  const out = new Set((c.newsFields || []).filter(f => !fieldShown(c, f)).flatMap(f => fieldLinks(c, f.key)));
+  if (hasOther(c) && !variantShown(c)) {
+    const l = SOURCE_LANG[nameLang(c.entity, c)], s = (c.sources || []).find(x => langOf(x.link || "") === l);
+    if (s) out.add(s.link);
+  }
+  return out;
+}
 const namesEdited = (c, n) => [["Name", c.entityEn || c.entity, n.name], ["Non-English name", hasOther(c) ? c.entity : "", n.variant]]
   .filter(([, from, to]) => from && to && to !== from).map(([field, from, to]) => ({ field, from, to }));
 // A Qualifier tells two TTE records of one name apart, "Elangovan (Writer)". Few records have one, so it starts empty
 // and is kept only when the reviewer writes one; the hint is the person's occupation, never a value.
 const qualOf = st => String((st.nval || {})["qual:0"] || "").trim();
 const qualHint = c => { const o = c.type === "PERSON" && c.newsFields.find(f => f.key === "Occupation"); return o ? fieldVals(o)[0] : "none"; };
-const finalFields = (c, st) => c.newsFields.map((f, fi) => ({ key: f.key, value: fieldVals(f).map((v, vi) => st.out["n" + fi + ":" + vi] ? "" : newVal(st, fi, vi, v).trim())
+const finalFields = (c, st) => c.newsFields.map((f, fi) => ({ key: f.key, value: !fieldShown(c, f) ? "" : fieldVals(f).map((v, vi) => st.out["n" + fi + ":" + vi] ? "" : newVal(st, fi, vi, v).trim())
   .filter(Boolean).join(" | ") })).filter(f => f.value).concat(qualOf(st) ? [{ key: "Qualifier", value: qualOf(st) }] : []);
 // What the reviewer changed, kept with the decision: a measure of what the model gets wrong.
 const editedOf = (c, st) => namesEdited(c, namesOf(c, st)).concat(c.newsFields.flatMap((f, fi) => fieldVals(f).map((v, vi) => ({ field: f.key, from: v, to: newVal(st, fi, vi, v).trim() }))
   .filter((e, vi) => e.to !== e.from && e.to && !st.out["n" + fi + ":" + vi])));
 const leftOutOf = (c, st) => c.newsFields.flatMap((f, fi) => fieldVals(f).filter((v, vi) => st.out["n" + fi + ":" + vi]).map(value => ({ field: f.key, value })))
-  .concat(hasOther(c) && !namesOf(c, st).variant ? [{ field: "Non-English name", value: c.entity }] : []);
+  .concat(hasOther(c) && !namesOf(c, st).variant ? [{ field: "Non-English name", value: c.entity, ...(variantShown(c) ? {} : { unread: true }) }] : [])
+  .concat(c.newsFields.filter(f => !fieldShown(c, f)).flatMap(f => fieldVals(f).map(value => ({ field: f.key, value, unread: true }))));
 const keptFields = (fields, out) => (fields || []).map(f => ({ ...f, value: fieldVals(f).filter(v => !(out || []).some(o => o.field === f.key && o.value === v)).join(" | ") }))
   .filter(f => f.value);
 // A field naming other records (awards, affiliations, parent organisation, founder) says of each name whether TTE
@@ -980,7 +1004,7 @@ function newField(c, st, x) {
 function create(c, st) {
   const name = c.entityEn ? `${c.entity} (${c.entityEn})` : c.entity;
   const fresh = c.isNew;
-  const nf = c.newsFields.filter(f => f.key !== "Description"), di = c.newsFields.findIndex(f => f.key === "Description");
+  const nf = c.newsFields.filter(f => f.key !== "Description" && fieldShown(c, f)), di = c.newsFields.findIndex(f => f.key === "Description" && fieldShown(c, f));
   const desc = di >= 0 ? newVal(st, di, 0, c.newsFields[di].value) : "";
   const shown = st.full || st.nedit ? nf : nf.slice(0, 5);
   const n = namesOf(c, st), vocab = vocabFor(c, st), lang = nameLang(n.variant || c.entity, c);
@@ -1481,7 +1505,11 @@ function claimed(c) {
 async function sendDecision(c, x) {
   if (!QUEUE()) return;
   const d = toDecision(x, c);
-  UNSENT[c.key] = pidsToWrite(c).map(pid => ({ pid, verdict: d.verdict, decision: { ...d, pid } }));
+  // The proposals of articles holding something this reviewer could not read stay open for a reader of them: only
+  // when the record was confirmed. Turned down, or a new record made, the record's whole question is answered.
+  const o = d.verdict === "approve" && x.kind !== "created" ? ordered(c).find(y => y.uid === x.uid) : null;
+  const left = o ? leftLinks(c, o) : new Set(), linkOfPid = pid => ((c.sources || []).find(s => s.pid === pid) || {}).link;
+  UNSENT[c.key] = pidsToWrite(c).filter(pid => !left.has(linkOfPid(pid))).map(pid => ({ pid, verdict: d.verdict, decision: { ...d, pid } }));
   keepUnsent();
   DEAL = "saving"; DEALT = c.key; draw(true);
   await sendNow(c.key, true);
@@ -1660,14 +1688,63 @@ const keptBy = r => (r && r.decision && r.decision.kept_by) || [];
 // A proposal is open for this reviewer when nobody has decided it, or a colleague kept it for review (never back to
 // whoever kept it); the database's open_for() is the same rule.
 const pidOpen = pid => { const r = REV.get(pid); return !r || (r.verdict === "unsure" && r.reviewer !== me.id && !keptBy(r).includes(me.id)); };
-const openFor = c => (c.pids || []).some(pidOpen);
-// Asked again: a record decided before that has new news since. Only what the new articles add is asked.
+// A record is open for this reviewer when such a proposal is in a language they read: an article's proposal is one
+// entity in that article. take_next() in sql/23_desk_languages.sql deals by the same rule.
+const pidReadable = (c, pid) => { const s = (c.sources || []).find(x => x.pid === pid); return !s || readsSource(s); };
+const openFor = c => (c.pids || []).some(pid => pidOpen(pid) && pidReadable(c, pid));
+// Asked again: a record decided before that has new news since, or that holds something only a reader of another
+// language could decide. Only what is still open is asked.
 const reopened = c => !!me && QUEUE() && !REDO.has(c.key) && (c.pids || []).some(pid => !pidOpen(pid)) && openFor(c);
-const onlyNew = (c, list) => {
-  if (!reopened(c)) return list;
-  const links = new Set((c.sources || []).filter(s => pidOpen(s.pid)).map(s => s.link));
-  return list.filter(ch => ((ch.supporters && ch.supporters.length) ? ch.supporters : [ch.from]).some(l => links.has(l)));
-};
+
+// ---- only what the reviewer can read ------------------------------------------------------------------------------
+// A change, one value of a list, or one sentence of a description is asked only when an article that says it is in a
+// language the reviewer reads: they decide from the article, not from the model's translation of it. Tan Eng Chye's
+// Tamil name, which only Tamil Murasu gave, was asked of a reader of Chinese. What only another language's articles
+// say is left open, with their proposals, for a reader of that language (sql/23_desk_languages.sql deals it). On a
+// record asked again, what an article already decided also says is not asked twice.
+const readsLink = l => readsSource({ link: l });
+const pidOfLink = (c, l) => ((c.sources || []).find(s => s.link === l) || {}).pid;
+const decidedLink = (c, l) => { const pid = pidOfLink(c, l); return pid != null && reopened(c) && !pidOpen(pid); };
+const srcLinks = (ch, list) => { const l = (list || []).filter(Boolean); return l.length ? l : [ch.from].filter(Boolean); };
+// May this reviewer decide what these articles say? An item with no known source is asked, as before.
+const askable = (c, links) => !links.length || (links.some(readsLink) && !links.some(l => decidedLink(c, l)));
+// Not asked only because no article that says it is in a language the reviewer reads: left for another reader.
+const leftFor = (c, links) => !!links.length && !links.some(readsLink) && !links.some(l => decidedLink(c, l));
+// One change as this reviewer is asked it: only the values, sentences and wordings they may decide; null for none.
+function limitTo(c, ch) {
+  if ((ch.rows || []).length) {
+    const rows = ch.rows.filter(r => askable(c, srcLinks(ch, r.sources)))
+      .map(r => (r.also || []).length ? { ...r, also: r.also.filter(a => askable(c, srcLinks(ch, a.sources))) } : r);
+    if (!rows.length) return null;
+    return { ...ch, rows, supporters: [...new Set(rows.flatMap(r => srcLinks(ch, r.sources).concat((r.also || []).flatMap(a => a.sources || []))))] };
+  }
+  if ((ch.perValue || []).length) {
+    const kept = ch.perValue.filter(p => askable(c, srcLinks(ch, p.sources)));
+    if (!kept.length) return null;
+    if (kept.length === ch.perValue.length && (ch.saidBy || []).every(x => askable(c, srcLinks(ch, [x.from])))) return ch;
+    const keep = new Set(kept.map(p => p.value)), gone = new Set(ch.perValue.filter(p => !keep.has(p.value)).map(p => p.value));
+    let vals = splitVals(ch.adding).filter(v => !gone.has(v));
+    if (!vals.length) vals = [kept.slice().sort((a, b) => (b.sources || []).length - (a.sources || []).length)[0].value];
+    return { ...ch, perValue: kept, adding: vals.join(" | "),
+             saidBy: (ch.saidBy || []).filter(x => !gone.has(x.value) && askable(c, srcLinks(ch, [x.from]))),
+             supporters: [...new Set(kept.flatMap(p => srcLinks(ch, p.sources)))] };
+  }
+  // Every article behind a change asked stays on it, read or not: the Article URL lists them all.
+  return askable(c, srcLinks(ch, ch.supporters)) ? ch : null;
+}
+// The articles that hold something this reviewer was not asked because they cannot read it. Their proposals are not
+// closed by this reviewer's decision, so the record goes on to a reader of that language for what they hold.
+function leftLinks(c, o) {
+  const out = new Set(), note = links => { if (leftFor(c, links)) links.forEach(l => out.add(l)); };
+  rawRows(c, o).forEach(ch => {
+    if ((ch.rows || []).length) ch.rows.forEach(r => { note(srcLinks(ch, r.sources)); (r.also || []).forEach(a => note(srcLinks(ch, a.sources))); });
+    else if ((ch.perValue || []).length) ch.perValue.forEach(p => note(srcLinks(ch, p.sources)));
+    else note(srcLinks(ch, ch.supporters));
+  });
+  return out;
+}
+// What was left, in words: "Tamil", "Malay and Tamil".
+const leftLangs = links => [...new Set([...links].map(langOf))].map(l => LANG_NAMES[l]).sort().join(" and ");
 const pidsToWrite = c => (c.pids || []).filter(pid => pidOpen(pid) || (REDO.has(c.key) && (REV.get(pid) || {}).reviewer === me.id));
 const fits = c => !!c && (readable(c) || REDO.has(c.key)) && (group === "all" || groupOf(c) === group);
 // Everyone's decisions and holds, as read from the table: per proposal for the queue, per record for the pages.
@@ -1781,8 +1858,17 @@ const present = () => {
 window.addEventListener("focus", present);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") present(); });
 setInterval(() => { if (lastActive > lastRenew) renewNow(); if (DEAL === "unsaved" && DEALT) sendNow(DEALT, true); }, RENEW_MS);
-// What a record brought back says about why it is here.
-function cardNote(c) {
+// What a record says about why it is here, and about anything on it left for a reader of another language.
+function cardNote(c) { return queueNote(c) + leftNote(c); }
+function leftNote(c) {
+  const links = c.isNew ? newLeftLinks(c) : leftLinks(c, ordered(c).find(o => o.uid === c.picked) || ordered(c)[0]);
+  if (!links.size) return "";
+  const l = esc(leftLangs(links)), one = links.size === 1, art = `the ${l} article${one ? "" : "s"}`;
+  return c.isNew
+    ? `<p class="notice">What only ${art} ${one ? "says" : "say"} is left out of the new record: you decide only from articles you read.</p>`
+    : `<p class="notice">What only ${art} ${one ? "says" : "say"} is left for a reader of ${l}: you are asked only what an article you read says.</p>`;
+}
+function queueNote(c) {
   if (!QUEUE()) return "";
   if (REDO.has(c.key)) return `<p class="notice">You are changing your decision on this record. What you decide now replaces it.</p>`;
   const recs = (c.pids || []).map(pid => REV.get(pid)).filter(Boolean);
@@ -1792,9 +1878,15 @@ function cardNote(c) {
   if (kept.length && !settled.length) return `<p class="notice">${esc(names(kept))} kept this for review: a second look is what is asked.</p>`;
   if (settled.length) {
     const last = settled.reduce((a, r) => (r.at || "") > (a.at || "") ? r : a);
-    const fresh = (c.sources || []).filter(s => pidOpen(s.pid)).length;
+    // An open article in a language nobody who decided reads waited for a reader of it; any other is new news.
+    const open = (c.sources || []).filter(s => pidOpen(s.pid) && readsSource(s));
+    const read = new Set(settled.flatMap(r => (r.decision && r.decision.languages) || []));
+    const waited = open.filter(s => read.size && !read.has(langOf(s.link || ""))), fresh = open.length - waited.length;
+    const wl = esc(leftLangs(waited.map(s => s.link || "")));
     return `<p class="notice">Decided before by ${esc(names(settled))} on ${esc(dayStr(last.at || Date.now()))} (${esc(OUTCOME[kindOf(last.decision || {})] || "decided")}). `
-         + `New since: ${fresh} article${fresh === 1 ? "" : "s"}; only what ${fresh === 1 ? "it adds" : "they add"} is asked.</p>`;
+         + (fresh ? `New since: ${fresh} article${fresh === 1 ? "" : "s"}. ` : "")
+         + (waited.length ? `Waiting for a reader of ${wl}: what only the ${wl} article${waited.length === 1 ? " says" : "s say"}. ` : "")
+         + `Only that is asked.</p>`;
   }
   return "";
 }

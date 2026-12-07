@@ -28,3 +28,4 @@ data/
 
 # The online desk build, written by Cloudflare (or locally with --site dist)
 /dist/
+.env.example

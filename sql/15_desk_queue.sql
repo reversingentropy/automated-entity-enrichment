@@ -1,5 +1,6 @@
 -- The desk's queue: which record each reviewer is given, for how long, and who may decide it.
 -- Run after 14_article_duplicates.sql. Re-runnable. docs/load-balancing.md explains it for the team.
+-- take_next() is redefined by 23_desk_languages.sql: run that again after running this one.
 --
 -- One shared pile, nothing split between people in advance. A reviewer asks for
 -- the next record and the database gives them one: changes to records TTE has

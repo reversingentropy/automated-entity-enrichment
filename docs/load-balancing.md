@@ -19,8 +19,8 @@ at the same time, and the changes to one record are decided together.
 1. **One pile, changes first.** Every record with something left to decide is in one pile. Changes to records
    TTE already has come before records to create, as the team asked. Within each, the record whose newest
    article is most recent comes first. Choosing "Create new records" still gives you records to create.
-2. **Filtered for you.** You are only given records with at least one article in a language you read, and only
-   of the group you chose: "All records", "People", "Organisations", "Other vocab changes" (changes to any other
+2. **Filtered for you.** You are only given records with something left to decide in an article in a language you
+   read (see rule 12), and only of the group you chose: "All records", "People", "Organisations", "Other vocab changes" (changes to any other
    existing record) or "Create new records" (every new record, whatever its type). Updating a record and creating
    one are kept apart because they are different decisions; only people and organisations have a group of their
    own, because over five weeks they were 87 of every 100 decisions on existing records.
@@ -55,13 +55,22 @@ at the same time, and the changes to one record are decided together.
 11. **New news about a decided record.** If tomorrow's news brings a new proposal for a record already decided,
     the record comes back into the pile with **only the new proposal** to decide. The card shows who decided it
     before, when, and what they decided. The earlier decision is not touched.
-12. **Changing your own decision.** On Results, each of your decisions has a **Change** button. It takes the
+12. **You decide only what you can read.** A card gathers every article about a record, in any language, but you
+    are asked only what an article in a language you read says: a change, a value of a list, a sentence of a
+    description. What only an article in another language says is not shown to you; that article's proposal stays
+    open, and the record goes back into the pile for a reader of that language, who is asked only that. Tan Eng
+    Chye's Tamil name, which only Tamil Murasu gave, waits for a reader of Tamil; the reader of Chinese confirms the
+    record and decides everything the Chinese and English articles say. If you turn the record down, or create a
+    new one, the whole record is answered and nothing waits. A new record is made in one go, so a field only an
+    article you cannot read gives is left out of it, and your decision keeps it as left out. Nothing that waits is
+    ever given to someone who cannot read it, however long it waits (`sql/23_desk_languages.sql`).
+13. **Changing your own decision.** On Results, each of your decisions has a **Change** button. It takes the
     record back (if no colleague holds it) and your new decision replaces the old one. Once you mark it **Done in
     TTE**, it is fixed: a correction is then a new edit in TTE. You can never change a colleague's decision.
-13. **New records every night.** The nightly run adds new records to the same pile, in the same order, so the
+14. **New records every night.** The nightly run adds new records to the same pile, in the same order, so the
     newest news is on top the next morning. Records not yet decided stay in the pile. Nothing is redistributed,
     because nothing was ever anyone's except the one record on their screen.
-14. **Fairness.** Results, under "Everyone's", shows how many records each reviewer has decided today, in the
+15. **Fairness.** Results, under "Everyone's", shows how many records each reviewer has decided today, in the
     last 7 days and in all, and how many they kept for review. The pile balances the work by itself; the counts
     show who did how much of it.
 
@@ -80,10 +89,10 @@ goes back too (rule 6).
 the pile. Nobody had a share, so nothing has to be divided again.
 
 **Someone does only 5 records today.** Then the others take the rest from the pile. Nothing waits for them. Their
-count on Results shows they did 5 (rule 14).
+count on Results shows they did 5 (rule 15).
 
 **New records at the end of the day. And the old ones?** New records join the pile in the same order, newest on top
-(rule 13). Undecided older ones stay where they are. Nothing is redistributed.
+(rule 14). Undecided older ones stay where they are. Nothing is redistributed.
 
 **Can anyone overwrite someone else's decision?** No. The database saves a decision only from the person holding
 the record, refuses to replace a colleague's decision, and lets you change only your own (rules 7, 8, 12).

@@ -27,7 +27,12 @@
   const groupOf = c => c.isNew ? "new records" : c.type === "PERSON" ? "people" : c.type === "ORGANISATION" ? "organisations" : "other changes";
   const rev = pid => F.reviews.find(r => r.pid === pid);
   const keptBy = r => (r && r.decision && r.decision.kept_by) || [];
-  const openFor = (c, who) => (c.pids || []).some(pid => { const r = rev(pid); return !r || (r.verdict === "unsure" && r.reviewer !== who && !keptBy(r).includes(who)); });
+  const openFor = (c, who, langs) => (c.pids || []).some(pid => {
+    const r = rev(pid), s = (c.sources || []).find(x => x.pid === pid);
+    // sql/23_desk_languages.sql: only a proposal whose article is in a language the reviewer reads
+    if (langs && s && !langs.includes(langOf(s.link || ""))) return false;
+    return !r || (r.verdict === "unsure" && r.reviewer !== who && !keptBy(r).includes(who));
+  });
   const newest = c => (c.sources || []).map(s => s.date || "").sort().pop() || "";
   const holdOf = key => F.claims.find(h => h.card_key === key);
   const stamp = () => new Date(now()).toISOString();
@@ -44,7 +49,7 @@
       F.claims = F.claims.filter(h => h.reviewer !== who);
       const ok = d => (!grp || grp === "all" || groupOf(d.card) === grp)
         && (d.card.sources || []).some(s => (langs || ["en", "zh", "ms", "ta"]).includes(langOf(s.link || "")))
-        && openFor(d.card, who) && !(holdOf(d.key) && live(holdOf(d.key)));
+        && openFor(d.card, who, langs || ["en", "zh", "ms", "ta"]) && !(holdOf(d.key) && live(holdOf(d.key)));
       // changes to records TTE has before records to create, each newest first
       const order = (a, b) => (!!a.card.isNew - !!b.card.isNew) || (newest(b.card) > newest(a.card) ? 1 : newest(b.card) < newest(a.card) ? -1 : 0) || (a.card.i - b.card.i) || (a.key < b.key ? -1 : 1);
       for (const d of F.deck.filter(ok).sort(order)) if (take(d.key, who)) return d.key;
