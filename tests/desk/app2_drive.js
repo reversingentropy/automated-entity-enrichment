@@ -374,7 +374,11 @@
     PAGE = "home"; draw();
     const hd = homeData(), still = hd.segs.find(s => s[0] === "wait")[1];
     out.homeAddsUp = hd.segs.reduce((a, s) => a + s[1], 0) === hd.total && hd.n + hd.other === still && hd.other > 0
-      && new RegExp(`${hd.other} more (is|are) only in other languages`).test(stage()) && new RegExp(`${still} still to decide`).test(stage());
+      && new RegExp(`${still} still to decide`).test(stage())
+      // what only other languages' readers can decide, by language. Counted by proposal: a record an English reader
+      // has decided still waits for a Chinese reader while its Chinese article's proposal is open
+      && hd.elsewhere.length > 0 && hd.elsewhere.every(([name, k]) => new RegExp(`${name} ${k}`).test(stage().replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")))
+      && /Waiting in other languages/.test(stage());
     langs = ["en", "zh"];
     // a record confirmed with nothing to change is not on the changes sheet
     out.noConfirmOnlyRows = changesRows([{ kind: "uptodate", uid: "1", entity: "X", accepted: [], when: new Date() }]).length === 1;

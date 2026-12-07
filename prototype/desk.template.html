@@ -455,6 +455,14 @@
   .chips{display:flex;justify-content:center;flex-wrap:wrap;gap:.5rem;margin:1.2rem 0 0}
   .chips button{border:1px solid var(--line);background:transparent;color:var(--ink2);border-radius:999px;padding:.35rem .85rem;font-size:.88rem}
   .chips button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)} .chips b{color:var(--ink);margin-left:.2rem}
+  .elsewhere{margin:1.1rem 0 0;font-size:.86rem;color:var(--ink3)}
+  .elsewhere button{background:none;border:0;padding:0 .15rem;font:inherit;color:var(--ink2);text-decoration:underline dotted;text-underline-offset:.2em;cursor:pointer}
+  .elsewhere button b{color:var(--ink)} .elsewhere button:hover{color:var(--accent)}
+  .elsewhere.done{margin:1.4rem auto 0;max-width:30rem;padding:1rem 1.1rem;border:1px solid var(--rule);border-radius:12px;background:#fff}
+  .elsewhere.done > p:first-child{margin:0;font-size:1rem;font-weight:650;color:var(--ink)}
+  .elsewhere.done .chips{margin-top:.8rem} .elsewhere.done .chips button{text-decoration:none;border:1px solid var(--line);padding:.35rem .85rem;font-size:.88rem}
+  .elsewhere.done .minor{margin:.8rem 0 0;font-size:.84rem} .elsewhere.done .minor button{color:var(--accent);font-weight:650}
+  .hmnum.fin{color:var(--tick);font-size:4.5rem}
   .teamline{margin:3rem auto 0;max-width:24rem}
   .tl2{display:flex;gap:2px;height:6px}
   .tl2 i{display:block;min-width:3px} .tl2 i:first-child{border-radius:3px 0 0 3px} .tl2 i:last-child{border-radius:0 3px 3px 0} .tl2 i:only-child{border-radius:3px}
@@ -2298,8 +2306,21 @@ function homeData() {
   const segs = [["you", you, "decided by you"], ["them", them, "decided by others"], ["held", held, "on someone else’s desk"], ["wait", waiting, "still to decide"]];
   // What is still to decide but not in a language you read: the difference between the big number and "still to decide"
   const other = Math.max(0, waiting - n);
-  return { n, back, pending, types, segs, other, total: CARDS.length };
+  // ...and by language, for whoever reads it: what a reviewer who has finished their own languages leaves for others
+  const openIn = (c, l) => !HELD.has(c.key) && (QUEUE()
+    ? (c.pids || []).some(pid => { const s = (c.sources || []).find(x => x.pid === pid); return s && langOf(s.link || "") === l && pidOpen(pid); })
+    : cardLangs(c).includes(l) && !TAKEN.has(c.key) && !DECIDED.has(c.key) && !others.has(c.key));
+  const elsewhere = langs ? Object.entries(LANG_NAMES).filter(([l]) => !langs.includes(l))
+    .map(([l, name]) => [name, CARDS.filter(c => !available(c) && openIn(c, l)).length]).filter(([, k]) => k) : [];
+  return { n, back, pending, types, segs, other, elsewhere, total: CARDS.length };
 }
+const readName = () => (langs || []).map(l => LANG_NAMES[l]).join(" and ") || "your languages";
+// The other languages' records: one quiet line while there is work of your own, the main news once there is none.
+const elsewhereHtml = d => !d.elsewhere.length ? "" : d.n
+  ? `<p class="elsewhere">Waiting in other languages: ${d.elsewhere.map(([name, k]) => `<button data-act="settings" title="Read ${name} too? Add it to your languages">${name} <b>${k}</b></button>`).join(" ")}</p>`
+  : `<div class="elsewhere done"><p>Still waiting for readers of other languages</p>
+      <div class="chips">${d.elsewhere.map(([name, k]) => `<button data-act="settings" title="Read ${name} too? Add it to your languages">${name} <b>${k}</b></button>`).join("")}</div>
+      <p class="minor">Read one of them? <button data-act="settings">Add it to your languages</button></p></div>`;
 const nameOf = c => c.entityEn && c.entityEn !== c.entity ? c.entityEn : c.entity;
 // Said only when something is wrong: nothing to say when everything is saved.
 const warnNote = d => testing ? "Test account: nothing you do here is saved." : ONLINE && d.pending ? `${d.pending} decision${d.pending === 1 ? " is" : "s are"} not saved yet. Check the connection.` : "";
@@ -2317,7 +2338,7 @@ function surveyNow() {
 }
 const startLabel = d => LOG.length || d.back ? "Continue" : "Start";
 const otherLine = d => d.other ? ` ${d.other} more ${d.other === 1 ? "is" : "are"} only in other languages.` : "";
-const subLine = d => d.n ? "In the languages you read." + otherLine(d)
+const subLine = d => d.n ? "In the languages you read." + (d.elsewhere.length ? "" : otherLine(d))
                          : LOG.length ? "That was every record you can read. New ones arrive after each night’s run." : "New records arrive after each night’s run.";
 
 // A: minimal. One number, one button, the types as chips, and the team's progress as one thin line.
@@ -2329,12 +2350,14 @@ function homeMinimal(d) {
   ${warnNote(d) ? `<p class="warnnote">${esc(warnNote(d))}</p>` : ""}
   ${HOMENOTE ? `<p class="notice">${esc(HOMENOTE)}</p>` : ""}
   ${accountsBox()}
-  <div class="hmnum">${d.n}</div>
-  <p class="hmlab">${d.n === 1 ? "record waiting for you" : "records waiting for you"}</p>
+  ${d.n || !d.elsewhere.length ? `<div class="hmnum">${d.n}</div>
+  <p class="hmlab">${d.n === 1 ? "record waiting for you" : "records waiting for you"}</p>`
+  : `<div class="hmnum fin">&#10003;</div><p class="hmlab">Nothing left in ${esc(readName())}</p>`}
   <p class="hmsub">${subLine(d)}</p>
   ${d.n ? `<button class="cta" data-act="start"><span><b>${startLabel(d)}</b></span></button>`
         : !ONLINE && LOG.length ? `<button class="cta" data-act="restart"><span><b>Start over</b><small>clears this session</small></span></button>` : ""}
   ${d.n ? `<div class="chips">${d.types.filter(t => t[2]).map(([k, label, v]) => `<button data-act="startgroup" data-g="${k}">${label} <b>${v}</b></button>`).join("")}</div>` : ""}
+  ${elsewhereHtml(d)}
   ${surveyNow() ? `<p class="survey">How is the desk working for you? <a href="${esc(surveyNow().url)}" target="_blank" rel="noopener" data-survey>Two-minute survey &#8599;</a></p>` : ""}
   <div class="teamline">
     <div class="tl2" role="img" aria-label="${shown.map(s => s[1] + " " + s[2]).join(", ")}">${shown.map(([k, v, lab]) => `<i class="${k}" style="flex:${v}" data-tip="${v} ${lab}"></i>`).join("")}</div>
