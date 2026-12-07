@@ -529,7 +529,8 @@ field, the rest of that field's facts are not offered. In a small sample,
 most of those repeated something already on the card or the record, and
 some were real facts a reviewer cannot accept
 ([merging-values.md](merging-values.md)). Description is never offered this
-way.
+way. Each such fact carries the articles that gave it, so, like any change,
+it is asked only of a reader of their language.
 
 **The right quote for each change.** Each change shows the sentence that
 backs it. If the entity's own evidence sentence doesn't mention the fact,

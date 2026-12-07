@@ -291,7 +291,7 @@ def result_of(strategy: str, existing: list[str], value: str) -> str:
     return value
 
 
-def derived_changes(delta_rows: list[dict], covered: set[str]) -> list[dict]:
+def derived_changes(delta_rows: list[dict], covered: set[str], said: dict | None = None) -> list[dict]:
     """
     Facts the article carries that the record lacks and the model did not
     propose.
@@ -300,6 +300,11 @@ def derived_changes(delta_rows: list[dict], covered: set[str]) -> list[dict]:
     not to propose them, so they arrive unticked. Description is deliberately
     excluded -- the article's own summary is news-derived prose, and swapping a
     curated description for it is exactly the loss the pipeline exists to avoid.
+
+    `said` is each field's values by article, [[link, value], ...]: each fact
+    carries the articles that gave it, so the desk asks it only of a reader of
+    their language. Without them it was asked of everyone: Sundaresh Menon's
+    law firms, given only by Lianhe Zaobao, were asked of a reader of Tamil.
     """
     out = []
     for row in delta_rows:
@@ -317,6 +322,14 @@ def derived_changes(delta_rows: list[dict], covered: set[str]) -> list[dict]:
             "result": result_of("APPEND", have, row["fresh"]),
             "derived": True,
         })
+        given = (said or {}).get(row["field"]) or []
+        if given:
+            per = [{"value": v, "sources": list(dict.fromkeys(
+                       link for link, raw in given if _covered(row["field"], v, _values(clean_news_value(row["field"], raw)))))}
+                   for v in _values(row["fresh"])]
+            out[-1]["perValue"] = per
+            out[-1]["supporters"] = list(dict.fromkeys(link for p in per for link in p["sources"]))
+            out[-1]["from"] = (out[-1]["supporters"] or [""])[0]
     return out
 
 
@@ -1316,6 +1329,8 @@ def build_cards(include_new: bool = True, backfill: bool = False,
                 # Every clipping that gave each fact: a reviewer is shown a new
                 # record's field only if one of them is in a language they read.
                 "newsSaid": {k: [article.get("url") or title] for k in (entity.get("fields") or {})},
+                # Each article's own value of each fact, for the facts the model did not propose (derived_changes).
+                "newsBy": {k: [[article.get("url") or title, v]] for k, v in (entity.get("fields") or {}).items()},
                 "newsSays": summary,
                 "options": options,
                 "picked": p.get("matched_uid") or "",
@@ -1362,6 +1377,7 @@ def build_cards(include_new: bool = True, backfill: bool = False,
             said = card["newsSaid"].setdefault(key, [])
             if (article.get("url") or title) not in said:
                 said.append(article.get("url") or title)
+            card["newsBy"].setdefault(key, []).append([article.get("url") or title, value])
 
     # Every person's evidence sentence, by article: where a change whose own
     # person's sentence does not back it finds one that does.
@@ -1432,12 +1448,13 @@ def build_cards(include_new: bool = True, backfill: bool = False,
             # rather than assumed.
             same = option["uid"] == card["picked"]
             extra = []
-            for row in derived_changes(rows, covered if same else set()):
+            for row in derived_changes(rows, covered if same else set(), card["newsBy"]):
                 row["inTTE"] = flags_for(row["field"], row["adding"])
                 if row["inTTE"] and not renames(row):
                     continue
                 extra.append(row)
             option["extra"] = extra
+        card.pop("newsBy")
         if card["isNew"]:
             card["newsLinked"] = {}
             # A record to create takes these names the same way: as TTE names them, in English

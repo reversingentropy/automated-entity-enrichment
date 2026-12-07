@@ -1506,3 +1506,14 @@ def test_a_description_is_text_however_the_model_labels_it(monkeypatch):
     assert [r["text"] for r in note["rows"]] == ["The Purple Parade is an annual parade.",
                                                  "Its 2026 edition was postponed to 2027."]
     assert not dealt[0].get("unaccounted")
+
+
+def test_a_fact_the_model_did_not_propose_carries_the_articles_that_gave_it():
+    """Sundaresh Menon's law firms, given only by Lianhe Zaobao, were asked of a reader of Tamil: they had no article."""
+    from src.export.cards import delta, derived_changes
+    zb, ta = "https://www.zaobao.com.sg/a", "https://www.tamilmurasu.com.sg/b"
+    news = {"Affiliations(groupName)": "立杰律师事务所 (Rajah & Tann) | Jones Day"}
+    said = {"Affiliations(groupName)": [[zb, "立杰律师事务所 (Rajah & Tann) | Jones Day"], [ta, "Jones Day"]]}
+    (row,) = derived_changes(delta(news, {}), set(), said)
+    assert row["perValue"] == [{"value": "立杰律师事务所 (Rajah & Tann)", "sources": [zb]}, {"value": "Jones Day", "sources": [zb, ta]}]
+    assert row["supporters"] == [zb, ta] and row["from"] == zb

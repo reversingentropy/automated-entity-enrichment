@@ -63,7 +63,10 @@ at the same time, and the changes to one record are decided together.
     record and decides everything the Chinese and English articles say. If you turn the record down, or create a
     new one, the whole record is answered and nothing waits. A new record is made in one go, so a field only an
     article you cannot read gives is left out of it, and your decision keeps it as left out. Nothing that waits is
-    ever given to someone who cannot read it, however long it waits (`sql/23_desk_languages.sql`).
+    ever given to someone who cannot read it, however long it waits (`sql/23_desk_languages.sql`). This covers the
+    facts offered unticked that the model did not propose: each carries the articles that gave it. Until 7 Dec 2026
+    they carried none, and a fact with no article was asked of everyone: Sundaresh Menon's law firms and birthday,
+    from Lianhe Zaobao only, were asked of a reader of Tamil, and Iskandar Jalil's affiliations of a reader of Malay.
 13. **Changing your own decision.** On Results, each of your decisions has a **Change** button. It takes the
     record back (if no colleague holds it) and your new decision replaces the old one. Once you mark it **Done in
     TTE**, it is fixed: a correction is then a new edit in TTE. You can never change a colleague's decision.
