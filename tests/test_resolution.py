@@ -498,6 +498,50 @@ def test_a_description_rewrite_that_adds_nothing_is_dropped():
     assert verdict == "drop"
 
 
+def test_a_sentence_one_tte_sentence_already_says_adds_nothing():
+    """
+    Khaw Boon Wan's articles proposed "He retired in 2020." after TTE had come to read "He retired from politics in
+    2020, though ...". Ng Eng Hen's "Minister for Defence from 2011 to 2025" has every word somewhere in his TTE
+    text, but corrects its "since 2011", so it is still new.
+    """
+    from src.shared.description import adds_nothing
+
+    khaw = ("He retired from politics in 2020, though he continued to serve as chairman of SPH Media Trust "
+            "between 2021 and 2026. He was Coordinating Minister for Infrastructure.")
+    assert adds_nothing("He retired in 2020.", khaw)
+    assert not adds_nothing("He stepped down in 2020.", khaw)        # one word TTE lacks is a fact
+    assert not adds_nothing("He retired in 2019.", khaw)
+    assert not adds_nothing("He retired in 2020 as Coordinating Minister.", khaw)   # two sentences, not one
+    assert not adds_nothing("", khaw)
+
+    ng = ("Minister for Defence since 2011 and Member of Parliament for Bishan-Toa Payoh Group Representation "
+          "Constituency since 2001. He retired from politics in 2025 ahead of the general elections.")
+    assert not adds_nothing("Minister for Defence from 2011 to 2025.", ng)
+
+
+def test_a_wording_under_a_left_out_fact_is_on_the_card():
+    """
+    Khaw Boon Wan's card was left out of the deck: The Straits Times' sentence was another wording of a fact the
+    combined description left out, the screen did not show it, and the check said it was not on the card. The
+    screen now shows a left-out fact's other wordings, and the check counts them.
+    """
+    from src.export.accounting import account_for
+
+    before = ("He retired from politics in 2020, though he continued to serve as chairman of SPH Media Trust "
+              "between 2021 and 2026.")
+    st = "He served as the chairman of SPH Media Trust from 2021 to 2026."
+    cna = "He later served as chairman of SPH Media Trust and SPH Media Holdings."
+    base = {"field": "Description", "strategy": "MERGE", "existing": [before]}
+    proposed = [{**base, "from": "st", "adding": f"{before} He retired in 2020. {st}"},
+                {**base, "from": "cna", "adding": f"{before} {cna}"}]
+    row = {"kind": "more", "text": cna}
+    note = {**base, "adding": before, "said": {st: ["st"], cna: ["cna"]}, "rows": [{**row, "also": [{"text": st}]}]}
+    assert account_for(proposed, [note]) == []        # and "He retired in 2020." TTE already says
+
+    hidden = {**note, "rows": [row]}
+    assert any(st[:40] in p and "not on the card" in p for p in account_for(proposed, [hidden]))
+
+
 def test_a_description_is_counted_in_sentences_and_held_when_a_change_takes_it_past_five():
     """
     The style guide limits a description to 3 to 5 sentences, but editing is

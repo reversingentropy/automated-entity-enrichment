@@ -64,7 +64,7 @@ sql/21), so nothing is checked against the full text.
 | Check | If it fails |
 |---|---|
 | The sentence is not in TTE's description already | dropped |
-| It has a word, number or name TTE's description lacks | dropped |
+| It has a word, number or name that no one sentence of TTE's description has (words spread over two TTE sentences can be a new fact) | dropped |
 | No filler word ("distinguished", "renowned", "prominent", "veteran", "well-known", "respected", "esteemed", "illustrious", "celebrated", "notable", "eminent", "acclaimed", "stalwart"; "leading" only as "a/the leading") | dropped |
 | A day and month always have a year | dropped |
 | Each article cited gives every number and date in it, itself | that article is taken off the sentence |
@@ -136,6 +136,8 @@ cannot be confirmed. His other fact, the National Research Foundation chairmansh
 | The screen was too complex | One paragraph, in the desk's own box, with source numbers and × | The × and numbers are small to tap on a phone. A card not yet combined can still show "also written" lines and rewrites |
 | A check changing after drafts are stored | The model's answer kept with each draft; `--recheck` | 1 to 3 KB more per record. Drafts stored before 3 Nov kept no answer, so they are rechecked from the manual import file in `data/manual/done` |
 | Space on the free tier | One table, 14 KB for 21 records; the free tier limits size (500 MB), not the number of tables | Grows by a few KB a night |
+| Khaw Boon Wan's card left off the deck: one article's wording of a fact left out for length was shown nowhere, so the card's check found it missing | Other wordings are shown under a left-out fact too, and the check counts exactly what the screen draws | A busy card has more lines |
+| TTE caught up after the articles: Khaw's "He retired in 2020." offered as new beside TTE's "He retired from politics in 2020, though ..." | The card builder and its check, like the combine step, drop a sentence one TTE sentence already holds word for word. Of 530 cards, 6 sentences dropped, each checked by hand | Words, not meaning: a sentence reusing one TTE sentence's words in another sense would be dropped. Words spread over two TTE sentences are kept on purpose: Ng Eng Hen's "Minister for Defence from 2011 to 2025" corrects TTE's "since 2011", though "2025" is in another of its sentences |
 
 ## The prompt
 

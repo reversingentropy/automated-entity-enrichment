@@ -12,7 +12,7 @@ A value is accounted for when it is on the card as proposed, renamed as TTE
 names it, or already held by the record.
 """
 
-from src.shared.description import sentence_edits
+from src.shared.description import adds_nothing, sentence_edits
 
 
 def account_for(proposed: list[dict], shown: list[dict], settled: list[dict] = ()) -> list[str]:
@@ -95,11 +95,15 @@ def _sentences_missing(ch: dict, notes: list[dict]) -> list[str]:
             if n["adding"] != ch["adding"]:
                 out.append(f"Description: {_short(src)}'s rewrite is not the one on the card")
             continue
-        on_screen = set(n.get("adds") or []) | set(n.get("held") or [])
-        on_screen |= {w for a in n.get("alts") or [] for w in a["wordings"]}
+        # What the screen draws: its rows, each with its other wordings, left-out ones too (prototype/desk.template.html)
+        rows = n.get("rows") or []
+        on_screen = {r["text"] for r in rows} | {a["text"] for r in rows for a in r.get("also") or []}
+        if not rows:
+            on_screen = set(n.get("adds") or []) | set(n.get("held") or [])
+            on_screen |= {w for a in n.get("alts") or [] for w in a["wordings"]}
         for e in sentence_edits(before, ch["adding"]):
             t = e["text"]
-            if t in before:
+            if t in before or adds_nothing(t, before):        # nothing TTE does not already say
                 continue
             if t not in on_screen:
                 out.append(f'Description: "{t[:60]}" ({_short(src)}) is not on the card')

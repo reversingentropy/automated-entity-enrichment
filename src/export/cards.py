@@ -22,7 +22,7 @@ from pathlib import Path
 from src.export.accounting import account_for
 from src.export.weekly import vocab_for
 from src.shared.description import (
-    SENTENCE_LIMIT, SURVIVES_FLOOR, additions, judge, over_limit, sentence_count, sentence_edits,
+    SENTENCE_LIMIT, SURVIVES_FLOOR, adds_nothing, additions, judge, over_limit, sentence_count, sentence_edits,
     split_sentences, survives)
 from src.shared.names import (
     GLOSS_WITH_ORIGINAL, LINKED_FIELDS, ORIGINAL_WITH_GLOSS, TRAILING_YEAR, YEAR, house, plain, renamed, tries_for,
@@ -626,7 +626,7 @@ def _combined_rewrite(group: list[dict]) -> dict:
     said: dict[str, list[str]] = {}       # each new sentence, and every article that wrote it
     for ch in group:
         for e in sentence_edits(before, ch["adding"]):
-            if e["text"] in before:
+            if e["text"] in before or adds_nothing(e["text"], before):   # TTE may have caught up since
                 continue
             if e["text"] not in said:
                 edits.append(e)
@@ -762,7 +762,7 @@ def description_rows(card: dict, ch: dict, drafts: dict) -> None:
     base = split_sentences(before)
     ch["rows"] = [{"text": e["text"], "sources": [ch["from"]] if ch.get("from") else [], "also": [],
                    "replaces": " ".join(base[e["at"]:e["to"]]), "kind": "add"}
-                  for e in sentence_edits(before, ch["adding"]) if e["text"] not in before]
+                  for e in sentence_edits(before, ch["adding"]) if e["text"] not in before and not adds_nothing(e["text"], before)]
 
 
 _NUMBER = re.compile(r"\d[\d,.]*\d|\d")

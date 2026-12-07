@@ -1169,13 +1169,15 @@ function descRows(c, st, k, ch, editing, afterLabel) {
   // under the box: a warning where wordings differ, the other wordings, and the facts left out
   const on = ch.rows.map((r, j) => [r, j]).filter(([r, j]) => rowOn(st, k, j, r));
   const differ = on.some(([r]) => r.differ) ? `<div class="dalso"><b>The wordings give different numbers or dates: check before you accept.</b></div>` : "";
-  const also = on.map(([r, j]) => {
+  // a sentence's other wordings, one click to use instead; a left-out fact's too, so no article's sentence is unseen
+  const alsoOf = (r, j) => {
     const now = rowText(st, k, j, r), others = [{ text: r.text, sources: r.sources }].concat(r.also || []).map((w, i) => [w, i]).filter(([w]) => w.text !== now);
     return others.length ? `<div class="dalso">also written ${others.map(([w, i]) => `<button class="alsow" data-act="dword" data-j="${j}" data-w="${i}" title="Use this wording instead">&ldquo;${esc(w.text)}&rdquo; <span>${refsTxt(c, w.sources)}</span></button>`).join(" ")}</div>` : "";
-  }).join("");
+  };
+  const also = on.map(([r, j]) => alsoOf(r, j)).join("");
   const left = ch.rows.map((r, j) => [r, j]).filter(([r, j]) => r.kind === "more" && !rowOn(st, k, j, r));
   const more = left.length ? `<div class="dlead">Left out to keep within five sentences:</div>` + left.map(([r, j]) =>
-    `<div class="dmore"><button class="dbtn" data-act="drow" data-j="${j}">+ Add</button>${esc(r.text)} <span>${refsTxt(c, r.sources)}</span></div>`).join("") : "";
+    `<div class="dmore"><button class="dbtn" data-act="drow" data-j="${j}">+ Add</button>${esc(rowText(st, k, j, r))} <span>${refsTxt(c, wordingOf(r, rowText(st, k, j, r)).sources)}</span>${alsoOf(r, j)}</div>`).join("") : "";
   const disagree = (ch.disagree || []).map(d => `<div class="note">The sources disagree on ${esc(d.about)}: ${d.values.map(v => `<b>${esc(v.value)}</b> <span>${refsTxt(c, v.sources)}</span>`).join(", ")}. Add the one you trust with Edit.</div>`).join("");
   const from = one ? `<div class="dalso">Every sentence from source ${one.map(badge).join(" ")}</div>` : "";
   return `${disagree}${head}${box}${from}${differ}${also}${more}`;

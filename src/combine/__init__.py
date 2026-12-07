@@ -15,6 +15,8 @@ import re
 
 from pydantic import BaseModel
 
+from src.shared.description import adds_nothing, content_words
+
 TABLE = "description_drafts"
 
 
@@ -105,10 +107,6 @@ _CAPITAL = re.compile(r"\b[A-Z][A-Za-z'’&-]+\b")
 _PLAIN = {"He", "She", "It", "They", "In", "The", "On", "At", "From", "As", "His", "Her", "Its", "A", "An", "And",
           "After", "Before", "Since", "Until", "With", "For", "Of", "To"}
 _SENTENCE_END = re.compile(r"[.!?。](?:\s|$)")
-_WORD = re.compile(r"[a-z0-9]+")
-_SMALL = {"he", "she", "it", "they", "his", "her", "its", "their", "is", "was", "are", "were", "be", "been", "has",
-          "have", "had", "a", "an", "the", "of", "in", "on", "at", "to", "for", "and", "or", "as", "by", "with", "from",
-          "also", "who", "which", "that", "this", "one", "s"}
 
 
 def room(tte: str, limit: int = 5) -> int:
@@ -194,8 +192,7 @@ def _names(text: str) -> list[str]:
     return [w for w in _CAPITAL.findall(text) if w not in _PLAIN and w not in firsts and not re.fullmatch(MONTH, w)]
 
 
-def _words(text: str) -> set[str]:
-    return set(_WORD.findall(text.lower())) - _SMALL
+_words = content_words
 
 
 def _redundant(add: list[dict], tte: str, dropped: list[str]) -> list[dict]:
@@ -204,10 +201,9 @@ def _redundant(add: list[dict], tte: str, dropped: list[str]) -> list[dict]:
     is in another added sentence is the same fact in fewer words: it goes, and its articles move to the other. A
     sentence with one new word ("stepped down") stays: that word can be the whole fact.
     """
-    have = _words(tte)
     out = []
     for s in add:
-        if _words(s["text"]) <= have:
+        if adds_nothing(s["text"], tte):
             dropped.append(f"nothing the description lacks: {s['text']}")
         else:
             out.append(s)

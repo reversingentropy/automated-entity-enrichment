@@ -38,6 +38,29 @@ SENTENCE_LIMIT = 5
 _ABBREVIATION = re.compile(r"\b(Mr|Mrs|Ms|Dr|Prof|St|No|Co|Ltd|Pte|Inc|Jr|Sr|vs|approx)\.")
 
 
+_WORD = re.compile(r"[a-z0-9]+")
+_SMALL = {"he", "she", "it", "they", "his", "her", "its", "their", "is", "was", "are", "were", "be", "been", "has",
+          "have", "had", "a", "an", "the", "of", "in", "on", "at", "to", "for", "and", "or", "as", "by", "with", "from",
+          "also", "who", "which", "that", "this", "one", "s"}
+
+
+def content_words(text: str) -> set[str]:
+    """The words and numbers that carry a sentence's facts: not "he", "was", "the"."""
+    return set(_WORD.findall(text.lower())) - _SMALL
+
+
+def adds_nothing(sentence: str, text: str) -> bool:
+    """
+    One sentence of the text already holds every word and number of this sentence, so offering it adds nothing.
+    A sentence with one word the text lacks is still new: "stepped down" can be the whole fact.
+
+    One sentence, not the whole text: words spread over two sentences can make a new fact, as when a sentence
+    ending a term ("from 2011 to 2025") corrects one that says it goes on ("since 2011"). Cases: tests/test_resolution.py.
+    """
+    words = content_words(sentence)
+    return bool(words) and any(words <= content_words(s) for s in split_sentences(text))
+
+
 def split_sentences(text: str) -> list[str]:
     """A description's sentences. Titles and company suffixes ("Dr.", "Pte.") do not end one."""
     text = _ABBREVIATION.sub(r"\1<dot>", (text or "").strip())

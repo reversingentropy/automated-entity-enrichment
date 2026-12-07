@@ -254,6 +254,32 @@ def test_a_description_is_one_row_per_new_fact(tmp_path):
 
 
 @needs_chrome
+def test_a_fact_left_out_shows_its_other_wordings(tmp_path):
+    """A wording shown nowhere took Khaw Boon Wan's card off the deck: the check found an article's sentence missing."""
+    import copy
+    from src.export.accounting import account_for
+    from src.export.cards import collapse, description_rows
+    c = copy.deepcopy(next(x for x in FIXTURE["cards"] if x["entity"] == "Tommy Koh"))
+    s = [x["link"] for x in c["sources"]]
+    before = ("Diplomat and law professor. He served as Ambassador-at-Large from 1990. "
+              "He chaired the Law of the Sea conference. He is a professor at NUS.")     # one sentence of room
+    desc = lambda add, src: {"field": "Description", "strategy": "MERGE", "existing": [before], "adding": before + " " + add, "from": src}
+    proposed = [desc("He retired from the Ministry of Foreign Affairs in August 2026. "
+                     "He received the Ramon Magsaysay Award in 2026.", s[0]),
+                desc("He retired from the Foreign Ministry in August 2026.", s[1]),
+                desc("He won the Ramon Magsaysay Award in 2026.", s[2])]
+    c["changes"] = collapse(copy.deepcopy(proposed))
+    description_rows(c, c["changes"][0], {})
+    assert account_for(proposed, c["changes"]) == []
+    page = (TEMPLATE.read_text(encoding="utf-8").replace("/*__CARDS__*/[]", blob([c]))
+            .replace("/*__INDEX__*/{ index: [], npt: {} }", blob({"index": FIXTURE["index"], "npt": FIXTURE["npt"]})))
+    got = " ".join(dom(page, tmp_path, "#c=0&s=change&i=0&cand=0").split())
+    left_out = got.split("Left out")[1]
+    assert "Ramon Magsaysay Award" in left_out and "also written" in left_out
+    assert "He won the Ramon Magsaysay Award in 2026." in left_out and "He received the Ramon Magsaysay Award in 2026." in left_out
+
+
+@needs_chrome
 def test_an_accepted_change_carries_every_article_behind_what_was_kept(tmp_path):
     """Menon's description cited source 4 on the sheet, and its sentence on his retiring came only from source 6."""
     import copy

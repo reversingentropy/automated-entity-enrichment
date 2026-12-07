@@ -514,13 +514,16 @@ record works this out again.
   struck. Where two or more articles wrote sentences, they are the combined
   addition (step 3b); until that is made, each article's own sentences, with
   another article's wording of one offered under the box. Facts held back
-  by the five-sentence limit are under the box to add.
+  by the five-sentence limit are under the box to add, each with its other
+  wordings. A sentence one of TTE's sentences already holds word for word is
+  not offered: TTE may have caught up since the article.
 - A value in a list field is credited to every article on the card that
   states it, even where the model left it out for that article. This adds
   sources, never values.
 - Before the deck is published, a check confirms every proposed value is on
-  its card, or already in TTE, and credited only to articles that state it. A
-  card that fails is left out and named.
+  its card, or already in TTE, and credited only to articles that state it.
+  For a description it counts exactly what the screen draws. A card that
+  fails is left out and named.
 
 **Changes the model did not propose.** If the article gave a fact the record
 lacks and the model proposed nothing for that field, the card offers it as
