@@ -11,7 +11,7 @@
 
 [relevance]
 # One batch is one request, so it leads with the strongest model.
-models = ["gemini-3.8-flash"]
+models = ["gemini-4-hydrogen"]
 thinking = "high"
 # Articles per request. Smaller batches find more relevant articles (548
 # articles: batch 100 found 16, one batch of 548 found 6; 200 was not
@@ -23,13 +23,13 @@ seconds_between_batches = 15
 
 [extraction]
 # One request per article
-models = ["gemini-3.8-flash"]
+models = ["gemini-4-hydrogen","gemini-3.8-flash"]
 thinking = "high"
 seconds_between_articles = 5
 
 [resolution]
 # The highest-stakes judgement: a wrong match corrupts an authority record.
-models = ["gemini-3.8-flash"]
+models = ["gemini-4-hydrogen","gemini-3.8-flash"]
 thinking = "high"
 seconds_between_articles = 5
 # Articles per request. One keeps each decision in a small context; raise it
@@ -42,7 +42,7 @@ articles_per_request = 1
 # for, after Job 3. Flash only: Flash Lite was judged not good enough to write
 # these. The requests share Flash's daily allowance with the jobs above, so a
 # night combines at most this many; the rest wait for the next night.
-models = ["gemini-3.8-flash"]
+models = ["gemini-4-hydrogen","gemini-3.8-flash"]
 thinking = "high"
 records_per_run = 5
 seconds_between_records = 5
