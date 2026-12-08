@@ -187,6 +187,15 @@
     // the variant name: asked for a Chinese name TTE lacks, not for one it holds; and it can be corrected or replaced
     out.variantAsked = rowsFor(cOf(F.mineKey), ordered(cOf(F.mineKey))[0]).some(r => r.variant);
     out.variantNotAskedWhenHeld = !rowsFor(cOf(F.theirReview), ordered(cOf(F.theirReview))[0]).some(r => r.variant);
+    // TTE's names in other languages beside the record, so a name not asked because TTE holds it is seen to be held:
+    // the one the news gives marked, Malay told from English by the vocabulary it is filed in, an English variant left out
+    const sit = cOf("uid:18491949"), whoOf = c => window.who(c, Object.assign(fresh(c), { screen: "who", cand: 0 }));
+    NPT_LANG["18491949"] = "C.CM";
+    const sitHtml = whoOf(sit);
+    out.tteNamesBesideRecord = sitHtml.includes("In other languages: Chinese 新加坡理工大学 <small>(as in the news)</small> &middot; Chinese 新加坡科技学院 &middot; Malay Institut Teknologi Singapura</p>")
+      && heldIn("18491949", [], "MAY").join() === "Institut Teknologi Singapura";
+    delete NPT_LANG["18491949"];
+    out.noTteNamesNoLine = !whoOf(sit).includes("In other languages");
     const vc = cOf(F.mineKey), vrow = rowsFor(vc, ordered(vc)[0]).findIndex(r => r.variant);
     const vst = Object.assign(fresh(vc), { screen: "change", chosen: 0, ch: vrow }), vhtml = change(vc, vst);
     out.variantEditable = /data-act="edit"/.test(vhtml) && /data-m="replace"/.test(vhtml) && /Non-English names after you accept/.test(vhtml) && !/in TTE now/.test(vhtml);

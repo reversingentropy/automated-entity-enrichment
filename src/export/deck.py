@@ -14,7 +14,7 @@ a decided card keeps its row and a reviewer's sheet can still reopen it.
 
 import json
 
-from src.export.cards import build_cards, build_index, npt_map
+from src.export.cards import build_cards, build_index, npt_languages, npt_map
 from src.shared.pagination import fetch_all
 from src.shared.supabase_client import get_client
 
@@ -86,7 +86,8 @@ def pipeline_status(cards: list[dict], steps: str | None, dump: str = "") -> dic
 
 def desk_file(index: list[list], variants: list[list], noted: list[dict], status: dict | None = None) -> bytes:
     """The one JSON file the page fetches beside the deck."""
-    body = {"index": index, "npt": npt_map(variants, index), "noted": noted, "status": status or {}}
+    body = {"index": index, "npt": npt_map(variants, index), "nptLang": npt_languages(variants, index),
+            "noted": noted, "status": status or {}}
     return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 

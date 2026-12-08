@@ -375,7 +375,7 @@ def gazetteer():
     for uid, name, *_ in records:
         for f in forms(name):
             add(f, uid)
-    for name, uid, _ in variants:
+    for name, uid, *_ in variants:
         for f in forms(name):
             add(f, uid)
     return table, {r[0]: r[1] for r in records}

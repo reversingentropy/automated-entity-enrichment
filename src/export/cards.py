@@ -992,7 +992,7 @@ class Lookup:
         # A variant name (Chinese, a former name) reaches its canonical
         # record by exact match only; it is never offered as "nearest".
         self.canonical_name = {row[0]: row[1] for row in index or [] if row[2] in types}
-        for name, canonical_uid, etype in variants or []:
+        for name, canonical_uid, etype, *_ in variants or []:
             if etype in types and canonical_uid in self.canonical_name:
                 self.exact.setdefault(plain(name), canonical_uid)
         self._grams = trigrams
@@ -1625,8 +1625,10 @@ def index_row(record: dict) -> list | None:
 def build_index(with_variants: bool = False):
     """
     Every record a reviewer may pick, sorted by name; with `with_variants`,
-    also every active variant name as [name, canonical uid, type], which the
-    badge lookup uses and the page does not ship.
+    also every active variant name as [name, canonical uid, type, vocabulary],
+    which the badge lookup uses and the page does not ship. The vocabulary
+    says a name's language: TTE files a record's Chinese, Malay and Tamil names
+    in its vocabulary's _CN, _MY and _TM versions (npt_languages).
     """
     rows = fetch_all(lambda: get_client().from_("entities")
                      .select("uid,name,entity_type,vocabulary,fields,canonical_uid,is_active"), order="uid")
@@ -1634,7 +1636,7 @@ def build_index(with_variants: bool = False):
     out.sort(key=lambda e: e[1])
     if not with_variants:
         return out
-    variants = [[r["name"], r["canonical_uid"], r["entity_type"]] for r in rows
+    variants = [[r["name"], r["canonical_uid"], r["entity_type"], r.get("vocabulary") or ""] for r in rows
                 if r.get("is_active") and r.get("canonical_uid") and r["canonical_uid"] != r["uid"]]
     return out, variants
 
@@ -1658,13 +1660,35 @@ def npt_map(variants: list[list], index: list[list] | None = None) -> dict[str, 
     record's own name in another order is left out, as are duplicates and
     blanks; order is kept.
     """
+    return _variant_names(variants, index)[0]
+
+
+# The language of a name, by the vocabulary TTE files it in: "_Organisations_TM" holds Tamil names.
+VOCABULARY_LANGUAGE = {"_CN": "C", "_MY": "M", "_TM": "T"}
+
+
+def npt_languages(variants: list[list], index: list[list] | None = None) -> dict[str, str]:
+    """
+    The language of each of a record's names in npt_map, one letter a name in
+    the same order: C Chinese, M Malay, T Tamil, "." English. The desk shows a
+    record's names in other languages beside it, so a reviewer sees that a name
+    the news gives is not asked because TTE has it already; Malay is written in
+    English's letters, so only the vocabulary can tell it. Records whose names
+    are all English are left out.
+    """
+    return {uid: letters for uid, letters in _variant_names(variants, index)[1].items() if letters.strip(".")}
+
+
+def _variant_names(variants: list[list], index: list[list] | None) -> tuple[dict[str, list[str]], dict[str, str]]:
     canonical = {row[0]: row[1] for row in (index or [])}
-    out: dict[str, list[str]] = {}
-    for name, uid, _ in variants:
+    names: dict[str, list[str]] = {}
+    letters: dict[str, str] = {}
+    for name, uid, _, *rest in variants:
         name = (name or "").strip()
         if not name or not uid or (uid in canonical and same_words(name, canonical[uid])):
             continue
-        names = out.setdefault(uid, [])
-        if name not in names:
-            names.append(name)
-    return out
+        held = names.setdefault(uid, [])
+        if name not in held:
+            held.append(name)
+            letters[uid] = letters.get(uid, "") + VOCABULARY_LANGUAGE.get((rest[0] if rest else "")[-3:], ".")
+    return names, letters

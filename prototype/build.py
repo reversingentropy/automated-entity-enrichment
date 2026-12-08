@@ -32,10 +32,10 @@ def blob(value) -> str:
 def main():
     client = get_client()
     if "--fresh" in sys.argv:
-        from src.export.cards import build_cards, build_index, npt_map
+        from src.export.cards import build_cards, build_index, npt_languages, npt_map
         full, variants = build_index(with_variants=True)
         cards, _ = build_cards(index=full, variants=variants)
-        desk = {"index": full, "npt": npt_map(variants, full)}
+        desk = {"index": full, "npt": npt_map(variants, full), "nptLang": npt_languages(variants, full)}
     else:
         deck = fetch_all(lambda: client.from_("deck").select("key,card"), order="key")
         cards = [r["card"] for r in deck]
@@ -52,7 +52,7 @@ def main():
     page = (ROOT / "prototype" / "desk.template.html").read_text(encoding="utf-8")
     assert page.count("/*__REVIEW__*/false") == 1
     page = page.replace("/*__REVIEW__*/false", "true" if review else "false")
-    for marker, value in (("/*__CARDS__*/[]", cards), ("/*__INDEX__*/{ index: [], npt: {} }", {"index": index, "npt": desk["npt"]}),
+    for marker, value in (("/*__CARDS__*/[]", cards), ("/*__INDEX__*/{ index: [], npt: {} }", {"index": index, "npt": desk["npt"], "nptLang": desk.get("nptLang", {})}),
                           ("/*__HELD__*/[]", held)):
         assert page.count(marker) == 1, marker
         page = page.replace(marker, blob(value))

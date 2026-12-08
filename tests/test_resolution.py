@@ -1371,6 +1371,25 @@ def test_every_non_preferred_term_is_listed_under_its_record():
     assert npt_map(variants, index) == {"18338504": ["许通美", "Prof. Tommy Koh"]}
 
 
+def test_each_name_in_another_language_is_known_by_the_vocabulary_tte_files_it_in():
+    # The Ministry of Social and Family Development as the TTE dump holds it (8 Dec 2026). Malay is written in English's
+    # letters, so only "_Organisations_MY" tells "Kementerian Pembangunan Sosial dan Keluarga" from "MSF".
+    from src.export.cards import npt_languages, npt_map
+
+    msf = "18539923"
+    variants = [["Kementerian Pembangunan Sosial dan Keluarga", msf, "ORGANISATION", "_Organisations_MY"],
+                ["MSF", msf, "ORGANISATION", "_Organisations"],
+                ["சமுதாய, குடும்ப மேம்பாட்டு அமைச்சு", msf, "ORGANISATION", "_Organisations_TM"],
+                ["社会及家庭发展部", msf, "ORGANISATION", "_Organisations_CN"],
+                ["社会及家庭发展部", msf, "ORGANISATION", "_Organisations_CN"],           # once, as in npt_map
+                ["Prof. Tommy Koh", "18338504", "PERSON", "_People"]]                   # English only: left out
+    assert npt_map(variants) == {msf: ["Kementerian Pembangunan Sosial dan Keluarga", "MSF", "சமுதாய, குடும்ப மேம்பாட்டு அமைச்சு",
+                                       "社会及家庭发展部"], "18338504": ["Prof. Tommy Koh"]}
+    assert npt_languages(variants) == {msf: "M.TC"}
+    # a list from before the vocabulary was kept: every name counts as English
+    assert npt_languages([v[:3] for v in variants]) == {}
+
+
 # Real proposals from the deck of 2 November 2026 (docs/merging-values.md): what four papers proposed for
 # Singapore Airlines' awards. The card once showed four of the eight awards, credited to papers that never named them.
 SIA = [

@@ -590,7 +590,7 @@ const ONLINE = window.__ONLINE__ || null;
 const REVIEW = /*__REVIEW__*/false || !!ONLINE;   // a build for reviewers: no prototype toolbar (add #proto to the address to bring it back)
 const CARDS = /*__CARDS__*/[];
 const IDX = /*__INDEX__*/{ index: [], npt: {} };
-const INDEX = IDX.index, NPT = IDX.npt;
+const INDEX = IDX.index, NPT = IDX.npt, NPT_LANG = IDX.nptLang || {};
 
 // ---- small helpers ---------------------------------------------------------
 const $ = s => document.querySelector(s);
@@ -852,6 +852,13 @@ const otherNames = c => {
   const lang = nameLang(c.entity, c), src = (c.sources || []).find(s => langOf(s.link || "") === SOURCE_LANG[lang]) || {};
   return [{ name: c.entity, lang, sources: [src.link].filter(Boolean) }];
 };
+// The names TTE holds for a record in another language, as [language, name]: each name's language is the vocabulary
+// TTE files it in (npt_languages in src/export/cards.py), the only way to tell a Malay name from an English one.
+const LANG_LETTER = { C: "CHI", M: "MAY", T: "TAM" }, LANG_WORD = { CHI: "Chinese", MAY: "Malay", TAM: "Tamil" };
+const tteOtherNames = uid => { const l = NPT_LANG[uid] || ""; return (NPT[uid] || []).map((n, i) => [LANG_LETTER[l[i]], n]).filter(([lang]) => lang); };
+// TTE's names in one language. A desk file from before the languages were kept tells Chinese and Tamil by their script.
+const heldIn = (uid, held, lang) => NPT_LANG[uid] != null ? tteOtherNames(uid).filter(([l]) => l === lang).map(([, n]) => n)
+  : held.filter(n => lang !== "MAY" && nameLang(n) === lang);
 function variantRows(c, o) {
   if (!o || !NPT_READY) return [];
   const held = (NPT[o.uid] || []).concat(o.npt ? [o.npt] : []);
@@ -859,7 +866,7 @@ function variantRows(c, o) {
                                  && !held.some(n => plainName(n) === plainName(v.name)))
     .map(v => ({ field: "Non-English name", strategy: "APPEND", verb: "Add", adding: v.name, result: v.name, supporters: v.sources,
                  from: v.sources[0] || ((c.sources || [])[0] || {}).link || "",
-                 existing: [...new Set(held.filter(n => v.lang !== "MAY" && nameLang(n) === v.lang))], variant: true }));
+                 existing: [...new Set(heldIn(o.uid, held, v.lang))], variant: true }));
 }
 // Everything a card could ask about one record, before what this reviewer may decide is taken out of it. On a record
 // asked again, what an article already decided says is taken out by limitTo, so the names and the facts the model did
@@ -930,6 +937,14 @@ const otherRow = (c, st) => {
 // ---- screens ---------------------------------------------------------------------
 // A search result carries an identity line and the opening of the description; the two often start the same way.
 const thinIdent = o => { const d = gist((fieldMap(o.fields)).Description, 120), id = o.ident || ""; return [id && !d.startsWith(id.replace(/…$/, "").trim()) ? id : "", d].filter(Boolean).join(" · "); };
+// The record's names in other languages, beside it: a name the news gives that TTE already holds is not asked, and
+// without this line a reviewer could not tell that from a name the desk had lost. Marked where an article agrees.
+function namesLine(c, o) {
+  const held = NPT_READY ? tteOtherNames(o.uid) : [];
+  if (!held.length) return "";
+  const said = new Set(otherNames(c).map(v => plainName(v.name)));
+  return `<p class="npt">In other languages: ${held.map(([l, n]) => `${LANG_WORD[l]} ${esc(n)}${said.has(plainName(n)) ? " <small>(as in the news)</small>" : ""}`).join(" &middot; ")}</p>`;
+}
 function who(c, st) {
   const opts = ordered(c), o = opts[st.cand];
   if (!o) return create(c, st);
@@ -946,6 +961,7 @@ function who(c, st) {
       <h2 class="name">${esc(o.name)}</h2>
       <p class="ident">${esc(o.thin ? thinIdent(o) || "Nothing recorded but its name" : identLine(c, o))}</p>
       ${o.npt ? `<p class="npt">Found through the name &ldquo;${esc(o.npt)}&rdquo;</p>` : ""}
+      ${namesLine(c, o)}
       <ul class="checks">${rows.map(r => `<li class="${r.k}"><b>${r.label}</b><span>${r.text}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</span></li>`).join("")}</ul>
       ${o.thin ? `<p class="npt">Only the name and the start of the description are shown for a search result.</p>` : `<button class="more" data-act="full">${st.full ? "Hide the full record &#9652;" : "Show the full record &#9662;"}</button>`}
       ${st.full && !o.thin ? `<div class="full">${(o.fields.length ? o.fields : [{ key: "", value: "Nothing recorded" }]).map(x => `<div><span class="k">${esc(x.key)}</span><span>${esc(x.value)}</span></div>`).join("")}</div>` : ""}
@@ -1436,6 +1452,7 @@ async function loadIndex() {
     const desk = text ? JSON.parse(text) : {};
     INDEX.length = 0; (desk.index || []).forEach(r => INDEX.push(r));
     Object.keys(NPT).forEach(k => delete NPT[k]); Object.assign(NPT, desk.npt || {});
+    Object.keys(NPT_LANG).forEach(k => delete NPT_LANG[k]); Object.assign(NPT_LANG, desk.nptLang || {});
     STATUS = desk.status || null;
   } catch (e) { /* search and the variant check wait; the record itself does not */ }
   _names = null; _cross = new WeakMap(); NAMEIDX = null; RECVOCAB = null; NPT_READY = true;
