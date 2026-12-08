@@ -182,7 +182,9 @@ the sheets under its English name. A name the article gives in Chinese, Tamil
 or Malay, such as 陈劲龙 for Chen, Jinlong, goes on as its own row, TTE's link
 from the English record (ENGtoCHI, ENGtoTAM or ENGtoMAY), but only where TTE
 keeps that language: _People has Chinese and Tamil, and _Programmes,
-_LegalActs and _Historical_Events have none. Emptied in Edit, it stays off. The sheets carry the record as the reviewer
+_LegalActs and _Historical_Events have none. Each name the articles give is
+its own row, shown only to a reader of its language; one only an article you
+cannot read gives is kept as left out. Emptied in Edit, it stays off. The sheets carry the record as the reviewer
 left it, and the decision keeps what was left out and what was edited.
 
 Nothing is pre-assigned: there is one pile, changes to existing records

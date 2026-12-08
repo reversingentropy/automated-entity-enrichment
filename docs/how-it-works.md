@@ -548,6 +548,16 @@ that language: Chinese and Tamil for people; Chinese, Malay and Tamil for
 organisations, buildings, places, events and awards; never for programmes,
 laws or historical events, which TTE keeps in English only.
 
+A card keeps every article's name for the record. It is named by the
+longest name an English article wrote, and each name in another language is
+kept with the articles that gave it: each is its own question, asked only
+of a reader of that language, as is each name of a record to create. Until
+8 Dec 2026 a card kept one name, the longest in any script, so an English
+name put out the others: Sundaresh Menon's Chinese and Tamil names were
+never asked (60 cards lost at least one name), and eight cards were named
+in Malay, four of them records to create, which would have gone on the
+sheet under the Malay name.
+
 **Order.** Newest news first, by the card's newest article. Within one
 article, the subject first.
 

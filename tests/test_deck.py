@@ -248,6 +248,10 @@ def test_a_new_record_goes_under_its_english_name_with_tte_s_link_to_the_name_in
     decisions[0]["names"] = {"name": "Chen, Jinlong", "variant": ""}
     _, new = rows_for(decisions, cards, {})
     assert [row[3] for row in new] == ["Title"] and new[0][1] == "Chen, Jinlong"
+    # Every name the articles gave, each TTE's link from the English record; an English-titled card names them all.
+    decisions[0]["names"] = {"name": "Chen, Jinlong", "variants": ["陈劲龙", "சென் ஜின்லாங்"]}
+    _, new = rows_for(decisions, cards, {})
+    assert sorted(row[3:6:2] for row in new) == [["ENGtoCHI", "陈劲龙"], ["ENGtoTAM", "சென் ஜின்லாங்"], ["Title", "Dr"]]
     # A vocabulary TTE keeps no Chinese names in (the reviewer chose _Programmes): the English record only.
     decisions[0].update(names={"name": "HEART Youth Volunteer Programme", "variant": "心理急救小组青年志愿计划"}, vocab="_Programmes")
     _, new = rows_for(decisions, cards, {})

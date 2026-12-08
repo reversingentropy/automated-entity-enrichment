@@ -174,13 +174,13 @@
       && !qrows().some(r => r[2] === "Qualifier") && !finalFields(zn, qst).some(f => f.key === "Qualifier");
     qst.nval["qual:0"] = "Writer";
     out.qualifierWhenWritten = qrows().some(r => r[2] === "Qualifier" && r[4] === "Writer") && qrows().slice(1).every(r => r[1] === "Chen, Jinlong (Writer)");
-    zst.nval["name:en"] = "Chen, Jin Long"; zst.nval["name:zh"] = "陈锦龙";
+    zst.nval["name:en"] = "Chen, Jin Long"; zst.nval["name:0"] = "陈锦龙";
     const zx = { kind: "created", entity: zn.entity, entityEn: zn.entityEn, ctype: zn.type, fields: finalFields(zn, zst), edited: editedOf(zn, zst), names: namesOf(zn, zst), leftOut: leftOutOf(zn, zst), accepted: [], when: new Date() };
     const zd = toDecision(zx, zn);
-    out.newRecordNamesSaved = zd.names.name === "Chen, Jin Long" && zd.names.variant === "陈锦龙" && fromDecision(zd, zn).names.variant === "陈锦龙"
+    out.newRecordNamesSaved = zd.names.name === "Chen, Jin Long" && zd.names.variants.join() === "陈锦龙" && fromDecision(zd, zn).names.variants.join() === "陈锦龙"
       && zd.edited.some(e => e.field === "Name" && e.to === "Chen, Jin Long") && zd.edited.some(e => e.field === "Non-English name" && e.to === "陈锦龙")
       && zrows(zst).some(r => r[2] === "ENGtoCHI" && r[4] === "陈锦龙");
-    zst.nval["name:zh"] = " "; zst.nval["name:en"] = "";
+    zst.nval["name:0"] = " "; zst.nval["name:en"] = "";
     out.newRecordVariantEmptied = !zrows(zst).some(r => r[2].startsWith("ENGto")) && zrows(zst).some(r => r[2] === "Name" && r[4] === "Chen, Jinlong")
       && leftOutOf(zn, zst).some(o => o.field === "Non-English name" && o.value === "陈劲龙");
     out.englishRecordNoVariantRow = !changesRows([{ ...ex, entityEn: "", names: namesOf(nc, ast) }]).some(r => r[2].startsWith("ENGto"));
@@ -199,11 +199,15 @@
     // Tamil by its script; Malay only from a Berita Harian article whose name the model gave an English form; never
     // where TTE keeps no such names
     const vo = ordered(vc)[0];
-    out.tamilNameAsked = !!variantRow({ ...vc, entity: "ஸ்னோ சிட்டி" }, vo) && engTo("ஸ்னோ சிட்டி") === "ENGtoTAM";
-    out.malayNameAsked = !!variantRow({ ...vc, entity: "Kota Salji", entityEn: vo.name, sources: [{ link: "https://www.beritaharian.sg/x" }] }, vo) && engTo("Kota Salji") === "ENGtoMAY"
-      && !variantRow({ ...vc, entity: vo.name, entityEn: "", sources: [{ link: "https://www.beritaharian.sg/x" }] }, vo)
-      && !variantRow({ ...vc, entity: "Kota Salji", entityEn: vo.name, sources: [{ link: "https://www.straitstimes.com/x" }] }, vo);
-    out.noNameWhereTteKeepsNone = !variantRow(vc, { ...vo, rtype: "PROGRAMME" }) && !variantRow({ ...vc, entity: "Encik Salji", entityEn: "Salji", sources: [{ link: "https://www.beritaharian.sg/x" }] }, { ...vo, rtype: "PERSON" });
+    out.tamilNameAsked = variantRows({ ...vc, entity: "ஸ்னோ சிட்டி" }, vo).length === 1 && engTo("ஸ்னோ சிட்டி") === "ENGtoTAM";
+    out.malayNameAsked = variantRows({ ...vc, entity: "Kota Salji", entityEn: vo.name, sources: [{ link: "https://www.beritaharian.sg/x" }] }, vo).length === 1 && engTo("Kota Salji") === "ENGtoMAY"
+      && !variantRows({ ...vc, entity: vo.name, entityEn: "", sources: [{ link: "https://www.beritaharian.sg/x" }] }, vo).length
+      && !variantRows({ ...vc, entity: "Kota Salji", entityEn: vo.name, sources: [{ link: "https://www.straitstimes.com/x" }] }, vo).length;
+    out.noNameWhereTteKeepsNone = !variantRows(vc, { ...vo, rtype: "PROGRAMME" }).length && !variantRows({ ...vc, entity: "Encik Salji", entityEn: "Salji", sources: [{ link: "https://www.beritaharian.sg/x" }] }, { ...vo, rtype: "PERSON" }).length;
+    // every name the articles give is asked, each with its own articles: an English card name once put out the others
+    const zb = "https://www.zaobao.com.sg/n", tm = "https://www.tamilmurasu.com.sg/n";
+    const both = variantRows({ ...vc, entity: vo.name, entityEn: "", names: [{ name: "雪城", lang: "CHI", sources: [zb] }, { name: "ஸ்னோ சிட்டி", lang: "TAM", sources: [tm] }] }, vo);
+    out.everyNameAsked = both.map(r => r.adding).join() === "雪城,ஸ்னோ சிட்டி" && both[0].supporters.join() === zb && both[1].supporters.join() === tm;
 
     // Start: the record already on this reviewer's desk comes back first, taken again by name
     act("start"); await settled();
@@ -331,12 +335,14 @@
                       changes: [one("Awards", zl, "Medal Z"), one("Title", tl, "Title T"),
                                 { ...one("Affiliations(groupName)", zl, "Org Z | Org T"), supporters: [zl, tl],
                                   saidBy: [{ from: zl, value: "Org Z" }, { from: tl, value: "Org T" }],
-                                  perValue: [{ value: "Org Z", sources: [zl], variants: [] }, { value: "Org T", sources: [tl], variants: [] }] }] };
+                                  perValue: [{ value: "Org Z", sources: [zl], variants: [] }, { value: "Org T", sources: [tl], variants: [] }] }],
+                      // its name in each article's language, each asked of a reader of that language, on the second pass too
+                      names: [{ name: "梅测试", lang: "CHI", sources: [zl] }, { name: "சோதனை பெயர்", lang: "TAM", sources: [tl] }] };
       F.deck.push({ key: lk, card: JSON.parse(JSON.stringify(lcard)) }); CARDS.push(JSON.parse(JSON.stringify(lcard)));
       const lc = cOf(lk), lo = () => ordered(lc).find(o => o.uid === lc.picked) || ordered(lc)[0];
       const fieldsAsked = () => rowsFor(lc, lo()).map(r => r.field + "=" + (r.vals0 || splitVals(r.adding)).join("+")).sort().join(",");
       langs = ["en", "zh"];
-      out.langChineseAsked = fieldsAsked() === "Affiliations(groupName)=Org Z,Awards=Medal Z";
+      out.langChineseAsked = fieldsAsked() === "Affiliations(groupName)=Org Z,Awards=Medal Z,Non-English name=梅测试";
       out.langLeftForTamil = [...leftLinks(lc, lo())].join() === tl && /left for a reader of Tamil/.test(cardNote(lc));
       act("start"); await settled();
       out.langChineseDealt = DEALT === lk;
@@ -349,7 +355,7 @@
       out.langNotBackToChinese = !openFor(lc);
       langs = ["ta"];
       out.langOpenForTamil = openFor(lc);
-      out.langTamilAsked = fieldsAsked() === "Affiliations(groupName)=Org T,Title=Title T";
+      out.langTamilAsked = fieldsAsked() === "Affiliations(groupName)=Org T,Non-English name=சோதனை பெயர்,Title=Title T";
       act("start"); await settled();
       out.langTamilDealt = DEALT === lk && /Waiting for a reader of Tamil/.test(stage());
       act("stopnow"); await settled();
@@ -358,10 +364,15 @@
       const nb = JSON.parse(JSON.stringify(CARDS.find(c => c.isNew)));
       const nc = { ...nb, key: "new:lang-test", sources: [src(88003, zl), src(88004, tl)], pids: [88003, 88004],
                    newsFields: [{ key: "Occupation", value: "Writer" }, { key: "Awards", value: "Medal T" }],
-                   newsSaid: { Occupation: [zl], Awards: [tl] }, newsFrom: { Occupation: zl, Awards: tl } };
+                   newsSaid: { Occupation: [zl], Awards: [tl] }, newsFrom: { Occupation: zl, Awards: tl },
+                   names: [{ name: "梅测试", lang: "CHI", sources: [zl] }, { name: "சோதனை பெயர்", lang: "TAM", sources: [tl] }] };
       const nst = fresh(nc);
       out.langNewFieldsShown = finalFields(nc, nst).map(f => f.key).join() === "Occupation"
         && leftOutOf(nc, nst).some(x => x.field === "Awards" && x.unread) && /left out of the new record/.test(cardNote(nc));
+      // its names: the Chinese one shown and on the sheet, the Tamil one kept as left out for a reader of Tamil
+      out.langNewNames = namesOf(nc, nst).variants.join("|") === "梅测试|" && /<p class="orig">梅测试<\/p>/.test(create(nc, nst))
+        && !/சோதனை/.test(create(nc, nst)) && newLeftLinks(nc).has(tl)
+        && leftOutOf(nc, nst).some(x => x.field === "Non-English name" && x.value === "சோதனை பெயர்" && x.unread);
     }
     // each person's count, for fairness
     PAGE = "results"; VIEW = "team"; draw();

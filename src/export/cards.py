@@ -146,6 +146,46 @@ def _values(text) -> list[str]:
 
 
 CJK = re.compile(r"[㐀-鿿豈-﫿]")
+TAMIL = re.compile(r"[஀-௿]")
+
+
+def name_language(name: str, english: str, link: str) -> str:
+    """
+    The language of an article's name for a record, as TTE names its language versions (CHI, TAM, MAY), or "" for a
+    name in English. Chinese and Tamil by their script, in an article in that language; Malay, written in the same
+    letters as English, only when Berita Harian's name is not the English name the model gave beside it.
+    """
+    if "zaobao" in link:
+        return "CHI" if CJK.search(name) else ""
+    if "tamilmurasu" in link:
+        return "TAM" if TAMIL.search(name) else ""
+    if "beritaharian" in link:
+        return "MAY" if english and plain(name) != plain(english) else ""
+    return ""
+
+
+def card_names(called: list[list[str]]) -> tuple[str, str, list[dict]]:
+    """
+    A card's name, its English name, and its names in other languages, from each article's [name, English name, link].
+
+    The card is named by the longest name an article wrote in English, the fuller form when two spell it differently.
+    With none, it is named by the first article's name, with the English name the model gave beside it. Every name in
+    another language is kept with the articles that gave it, so each is asked of a reader of that language. One name
+    for the whole card, the longest in any script, once let an English name put out a Chinese one, and a Malay name
+    stand as the English name of a record to create. Cases: tests/test_resolution.py.
+    """
+    english, others = [], {}
+    for name, en, link in called:
+        lang = name_language(name, en, link)
+        if not lang:
+            english.append(name)
+            continue
+        got = others.setdefault((lang, plain(name)), {"name": name, "lang": lang, "sources": []})
+        if link and link not in got["sources"]:
+            got["sources"].append(link)
+    if english:
+        return max(english, key=len), "", list(others.values())
+    return called[0][0], next((en for _, en, _ in called if en), ""), list(others.values())
 
 # A comma straight after a closing bracket, before the next name: "X (中文), Y (中文)".
 # That is a list the model joined with commas instead of the delimiter. A name with a
@@ -1320,6 +1360,8 @@ def build_cards(include_new: bool = True, backfill: bool = False,
                 "eids": [entity["id"]],
                 "entity": entity["entity_name"],
                 "entityEn": entity.get("entity_name_en") or "",
+                # What each article called the record, for card_names once every article is in.
+                "called": [[entity["entity_name"], entity.get("entity_name_en") or "", article.get("url") or ""]],
                 "type": entity["entity_type"],
                 "newsFields": news_facts(entity.get("fields")),
                 "newsRaw": dict(entity.get("fields") or {}),
@@ -1363,11 +1405,7 @@ def build_cards(include_new: bool = True, backfill: bool = False,
         card["subject"] = card["subject"] or entity["id"] in subject_ids
         seen = {o["uid"] for o in card["options"]}
         card["options"].extend(o for o in options if o["uid"] not in seen)
-        # Keep whichever spelling of the name is longest; the fuller form is
-        # more use to a reviewer than "Alan Chan" when the record reads
-        # "Alan Chan Heng Loon".
-        if len(entity["entity_name"]) > len(card["entity"]):
-            card["entity"] = entity["entity_name"]
+        card["called"].append([entity["entity_name"], entity.get("entity_name_en") or "", article.get("url") or ""])
         for f in news_facts(entity.get("fields")):
             if f["key"] not in {x["key"] for x in card["newsFields"]}:
                 card["newsFields"].append(f)
@@ -1388,6 +1426,8 @@ def build_cards(include_new: bool = True, backfill: bool = False,
             "original": (e.get("evidence") or "") if e.get("evidence_en") else ""})
 
     cards = list(grouped.values())
+    for card in cards:
+        card["entity"], card["entityEn"], card["names"] = card_names(card.pop("called"))
     from src.combine import stored
     drafts = stored()
     def same_record(field: str, a: str, b: str) -> bool:

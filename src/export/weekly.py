@@ -84,10 +84,12 @@ def rows_for(decisions: list[dict], cards: dict[str, dict], vocab_of: dict[str, 
         if d.get("chose") == "new-entity":
             # The record under its English name, as the reviewer left it; a decision from before the desk saved
             # the names has the model's. A name the article gives in another language is TTE's link from it.
+            # A decision from before every name was kept has at most one other.
             names = d.get("names") or {}
             name = names.get("name") or card.get("entityEn") or card["entity"]
             other = card.get("entityEn") and card["entityEn"] != card["entity"]
-            variant = names["variant"] if "variant" in names else card["entity"] if other else ""
+            variants = (names["variants"] if "variants" in names else [names["variant"]] if "variant" in names
+                        else [card["entity"]] if other else [])
             # The Key Vocabulary the reviewer chose on the desk; before the desk saved it, the type's.
             vocab = d.get("vocab") or vocab_for(d.get("ctype") or card.get("type", ""))
             # The fields as the reviewer left them on the desk: edited, and without any left out with ×.
@@ -106,9 +108,10 @@ def rows_for(decisions: list[dict], cards: dict[str, dict], vocab_of: dict[str, 
                 name = f"{name} ({qualifier})"
             for f in fields:
                 add(new, "", name, vocab, f["key"], "", f["value"], None)
-            link = eng_to(variant) if variant else ""
-            if link and link[5:] in VOCABS.get(vocab, ("", ""))[1].split():
-                add(new, "", name, vocab, link, "", variant, None)
+            for variant in filter(None, variants):
+                link = eng_to(variant)
+                if link[5:] in VOCABS.get(vocab, ("", ""))[1].split():
+                    add(new, "", name, vocab, link, "", variant, None)
             if not fields:
                 add(new, "", name, vocab, "Name", "", name, None)
             continue

@@ -843,18 +843,28 @@ const nameLang = (n, c) => CJK.test(n) ? "CHI" : TAMIL.test(n) ? "TAM"
 const engTo = n => "ENGto" + (CJK.test(n) ? "CHI" : TAMIL.test(n) ? "TAM" : "MAY");
 const SOURCE_LANG = { CHI: "zh", TAM: "ta", MAY: "ms" };
 let NPT_READY = !ONLINE;   // online, the variant names arrive with the search index, a moment after the deck
-function variantRow(c, o) {
-  const lang = nameLang(c.entity, c);
-  if (!o || !NPT_READY || !keptIn(vocabOf(o.rtype || c.type), lang) || nameLang(o.name) === lang || plainName(o.name) === plainName(c.entity)) return null;
+// The record's names in other languages, each with its language and the articles that gave it (card_names in
+// src/export/cards.py): every one is asked, each of a reader of its language. A card built before the names were kept
+// has at most one, its own name, when the model gave an English name beside it.
+const otherNames = c => {
+  if (Array.isArray(c.names)) return c.names;
+  if (!c.entityEn || c.entity === c.entityEn) return [];
+  const lang = nameLang(c.entity, c), src = (c.sources || []).find(s => langOf(s.link || "") === SOURCE_LANG[lang]) || {};
+  return [{ name: c.entity, lang, sources: [src.link].filter(Boolean) }];
+};
+function variantRows(c, o) {
+  if (!o || !NPT_READY) return [];
   const held = (NPT[o.uid] || []).concat(o.npt ? [o.npt] : []);
-  if (held.some(n => plainName(n) === plainName(c.entity))) return null;
-  const src = c.sources.find(s => langOf(s.link || "") === SOURCE_LANG[lang]) || c.sources[0] || {};
-  return { field: "Non-English name", strategy: "APPEND", verb: "Add", adding: c.entity, existing: [...new Set(held.filter(n => lang !== "MAY" && nameLang(n) === lang))],
-           result: c.entity, from: src.link || "", variant: true };
+  return otherNames(c).filter(v => keptIn(vocabOf(o.rtype || c.type), v.lang) && nameLang(o.name) !== v.lang && plainName(o.name) !== plainName(v.name)
+                                 && !held.some(n => plainName(n) === plainName(v.name)))
+    .map(v => ({ field: "Non-English name", strategy: "APPEND", verb: "Add", adding: v.name, result: v.name, supporters: v.sources,
+                 from: v.sources[0] || ((c.sources || [])[0] || {}).link || "",
+                 existing: [...new Set(held.filter(n => v.lang !== "MAY" && nameLang(n) === v.lang))], variant: true }));
 }
-// Everything a card could ask about one record, before what this reviewer may decide is taken out of it.
-const rawRows = (c, o) => !o ? [] : (reopened(c) ? [] : (o.extra || [])).concat(o.uid === c.picked ? c.changes : [])
-  .concat((!reopened(c) && variantRow(c, o)) || []);
+// Everything a card could ask about one record, before what this reviewer may decide is taken out of it. On a record
+// asked again, what an article already decided says is taken out by limitTo, so the names and the facts the model did
+// not propose are offered too: a name only a reader of another language could decide is asked when that reader has it.
+const rawRows = (c, o) => !o ? [] : (o.extra || []).concat(o.uid === c.picked ? c.changes : []).concat(variantRows(c, o));
 const rowsFor = (c, o) => {
   if (!o) return [];
   const all = rawRows(c, o).map(ch => limitTo(c, ch)).filter(Boolean), variant = all.filter(ch => ch.variant);
@@ -956,11 +966,14 @@ const newVal = (st, fi, vi, v) => { const e = (st.nval || {})[fi + ":" + vi]; re
 // The record's names, as the reviewer left them: the English name it is filed under and, when the article gives the
 // name in another script, that name as written, which goes on the sheet as a non-English name. Emptied, the
 // non-English name stays off the sheet; the English name falls back to the model's, as a record needs one.
-const hasOther = c => !!c.entityEn && c.entity !== c.entityEn;
 const vocabFor = (c, st) => st.vocab || vocabOf(st.ctype || c.type);
+// A name is shown to a reader of an article that gives it; one with no article, to a reader of its language.
+const nameShown = v => !langs || ((v.sources || []).length ? v.sources.some(readsLink) : !SOURCE_LANG[v.lang] || langs.includes(SOURCE_LANG[v.lang]));
+// `variants` lines up with otherNames(c): "" for a name left out, or not shown to this reader.
 const namesOf = (c, st) => {
   const nv = st.nval || {}, en = String(nv["name:en"] || "").trim();
-  return { name: en || c.entityEn || c.entity, variant: hasOther(c) && variantShown(c) ? (nv["name:zh"] != null ? nv["name:zh"] : c.entity).trim() : "" };
+  return { name: en || c.entityEn || c.entity,
+           variants: otherNames(c).map((v, i) => !nameShown(v) ? "" : String(nv["name:" + i] != null ? nv["name:" + i] : v.name).trim()) };
 };
 // ---- a new record: only what an article the reviewer reads gives ---------------------------------------------------
 // As for a change (limitTo): a field only an article in another language gives is not shown and not created, and the
@@ -968,17 +981,12 @@ const namesOf = (c, st) => {
 // is nothing to leave open. newsSaid lists every article that gave the field; a card built before it, the first.
 const fieldLinks = (c, key) => ((c.newsSaid || {})[key] || [(c.newsFrom || {})[key]]).filter(Boolean);
 const fieldShown = (c, f) => { const l = fieldLinks(c, f.key); return !l.length || l.some(readsLink); };
-// The name in another script, only for a reader of that script.
-const variantShown = c => { const l = SOURCE_LANG[nameLang(c.entity, c)]; return !l || !langs || langs.includes(l); };
 function newLeftLinks(c) {
   const out = new Set((c.newsFields || []).filter(f => !fieldShown(c, f)).flatMap(f => fieldLinks(c, f.key)));
-  if (hasOther(c) && !variantShown(c)) {
-    const l = SOURCE_LANG[nameLang(c.entity, c)], s = (c.sources || []).find(x => langOf(x.link || "") === l);
-    if (s) out.add(s.link);
-  }
+  otherNames(c).filter(v => !nameShown(v)).forEach(v => v.sources.forEach(l => out.add(l)));
   return out;
 }
-const namesEdited = (c, n) => [["Name", c.entityEn || c.entity, n.name], ["Non-English name", hasOther(c) ? c.entity : "", n.variant]]
+const namesEdited = (c, n) => [["Name", c.entityEn || c.entity, n.name]].concat(otherNames(c).map((v, i) => ["Non-English name", v.name, n.variants[i]]))
   .filter(([, from, to]) => from && to && to !== from).map(([field, from, to]) => ({ field, from, to }));
 // A Qualifier tells two TTE records of one name apart, "Elangovan (Writer)". Few records have one, so it starts empty
 // and is kept only when the reviewer writes one; the hint is the person's occupation, never a value.
@@ -990,7 +998,7 @@ const finalFields = (c, st) => c.newsFields.map((f, fi) => ({ key: f.key, value:
 const editedOf = (c, st) => namesEdited(c, namesOf(c, st)).concat(c.newsFields.flatMap((f, fi) => fieldVals(f).map((v, vi) => ({ field: f.key, from: v, to: newVal(st, fi, vi, v).trim() }))
   .filter((e, vi) => e.to !== e.from && e.to && !st.out["n" + fi + ":" + vi])));
 const leftOutOf = (c, st) => c.newsFields.flatMap((f, fi) => fieldVals(f).filter((v, vi) => st.out["n" + fi + ":" + vi]).map(value => ({ field: f.key, value })))
-  .concat(hasOther(c) && !namesOf(c, st).variant ? [{ field: "Non-English name", value: c.entity, ...(variantShown(c) ? {} : { unread: true }) }] : [])
+  .concat(otherNames(c).filter((v, i) => !namesOf(c, st).variants[i]).map(v => ({ field: "Non-English name", value: v.name, ...(nameShown(v) ? {} : { unread: true }) })))
   .concat(c.newsFields.filter(f => !fieldShown(c, f)).flatMap(f => fieldVals(f).map(value => ({ field: f.key, value, unread: true }))));
 const keptFields = (fields, out) => (fields || []).map(f => ({ ...f, value: fieldVals(f).filter(v => !(out || []).some(o => o.field === f.key && o.value === v)).join(" | ") }))
   .filter(f => f.value);
@@ -1015,8 +1023,7 @@ function create(c, st) {
   const nf = c.newsFields.filter(f => f.key !== "Description" && fieldShown(c, f)), di = c.newsFields.findIndex(f => f.key === "Description" && fieldShown(c, f));
   const desc = di >= 0 ? newVal(st, di, 0, c.newsFields[di].value) : "";
   const shown = st.full || st.nedit ? nf : nf.slice(0, 5);
-  const n = namesOf(c, st), vocab = vocabFor(c, st), lang = nameLang(n.variant || c.entity, c);
-  const notKept = n.variant && !keptIn(vocab, lang) ? ` <small>not kept in ${esc(vocab)}</small>` : "";
+  const n = namesOf(c, st), vocab = vocabFor(c, st);
   return `<h1>${esc(fresh ? name + " is not in TTE. Create a record?" : "No record for " + name + ". Create one?")}</h1>
   <section class="focus">
     ${news(c, st)}
@@ -1025,8 +1032,8 @@ function create(c, st) {
       <div class="label">If you create it <span class="src"><select class="ctype" id="ctype" aria-label="Key Vocabulary">${Object.keys(VOCABS).map(v => `<option value="${v}" ${vocab === v ? "selected" : ""}>${v}</option>`).join("")}</select> &middot; new record</span></div>
       <h2 class="name">${st.nedit ? `<input class="cin nin nname" data-i="name" data-j="en" value="${esc(n.name)}" aria-label="Name">` : esc(n.name + (qualOf(st) ? ` (${qualOf(st)})` : ""))}<a class="osbtn" href="https://search.nlb.gov.sg/onesearch/Search?query=${encodeURIComponent(n.name)}" target="_blank" rel="noopener">OneSearch &#8599;</a></h2>
       ${st.nedit ? `<label class="qual">Qualifier <input class="cin nin nqual" data-i="qual" data-j="0" value="${esc(qualOf(st))}" placeholder="${esc(qualHint(c))}" aria-label="Qualifier, only if TTE has another record of this name"></label>` : ""}
-      ${!hasOther(c) ? "" : st.nedit ? `<input class="cin nin nname alt" data-i="name" data-j="zh" value="${esc(n.variant)}" aria-label="Non-English name" placeholder="Non-English name (left out)">`
-        : n.variant ? `<p class="orig">${esc(n.variant)}${notKept}</p>` : ""}
+      ${otherNames(c).map((v, i) => !nameShown(v) ? "" : st.nedit ? `<input class="cin nin nname alt" data-i="name" data-j="${i}" value="${esc(n.variants[i])}" aria-label="Non-English name" placeholder="Non-English name (left out)">`
+        : n.variants[i] ? `<p class="orig">${esc(n.variants[i])}${keptIn(vocab, v.lang) ? "" : ` <small>not kept in ${esc(vocab)}</small>`}</p>` : "").join("")}
       ${desc && st.nedit ? `<textarea class="dta nin" data-i="${di}" data-j="0" aria-label="Description">${esc(desc)}</textarea>`
         : desc ? `<p class="ident">${esc(st.full ? desc : gist(desc, 170))}</p>` : ""}
       ${shown.length ? `<div class="full" style="border-top:none;padding-top:0">${shown.map(x => newField(c, st, x)).join("")}</div>` : ""}
@@ -1260,7 +1267,7 @@ function change(c, st) {
   } else {
     // The non-English name has the same Edit and Add / Replace as any list: the reviewer may correct the name, or
     // replace one TTE holds that is wrong.
-    const vn = vals.filter(v => v.trim()).join(" | ") || c.entity;
+    const vn = vals.filter(v => v.trim()).join(" | ") || ch.adding;
     title = ch.variant ? (replace ? `Make ${vn} this record's only non-English name?` : `Add ${vn} to this record as a non-English name?`)
           : replace ? `Set ${fq(ch.field)} to this?` : ch.strategy === "INSERT_RELATION" ? `Link ${fq(ch.field)} to this record?` : `Add this to ${fq(ch.field)}?`;
     const rowsHtml = vals.map((v, i) => {
@@ -1322,7 +1329,7 @@ function entryOf(c, kind) {
               found: !!(matched && o.thin && !o.cross), done: false };
   x.dropped = matched ? rowsFor(c, o).flatMap(r => r.date ? Object.keys(r.date.news).map(p => partField(r.date, p)) : [r.field]).filter(f => !x.accepted.some(a => a.field === f)) : [];
   x.leftOut = k === "created" ? leftOutOf(c, st) : [];
-  if (k === "created") { x.fields = finalFields(c, st); x.edited = editedOf(c, st); x.names = namesOf(c, st); x.vocab = vocabFor(c, st); }
+  if (k === "created") { x.fields = finalFields(c, st); x.edited = editedOf(c, st); const n = namesOf(c, st); x.names = { name: n.name, variants: n.variants.filter(Boolean) }; x.vocab = vocabFor(c, st); }
   return x;
 }
 // a decision is made: say so briefly and show the next card
@@ -2469,14 +2476,15 @@ const changesRows = L => {
       if (card) tail[0] = [...new Set([x.link].concat(card.sources.map(s => s.link)))].filter(Boolean).join(" | ");
       // The record under its English name, in TTE's English vocabulary; a name the article gives in another language
       // is TTE's link from it (ENGtoCHI and so on), where TTE keeps that language. A decision from before the desk
-      // saved the names or the vocabulary has the model's.
+      // saved the names or the vocabulary has the model's; one from before every name was kept, at most one other.
       const n = x.names || { name: x.entityEn || x.entity || x.name, variant: x.entityEn && x.entityEn !== x.entity ? x.entity : "" };
+      const others = n.variants || [n.variant].filter(Boolean);
       // A Qualifier the reviewer wrote is in the record's name as TTE writes it, "Elangovan (Writer)", as on the weekly sheet.
       const q = ((x.fields || []).find(f => f.key === "Qualifier") || {}).value;
       const vocab = x.vocab || vocabOf(x.ctype || x.type), ent = q ? `${n.name} (${q})` : n.name;
       rows.push(["NEW", ent, "Name", "", n.name, ...tail]);
       rows.push(["NEW", ent, "Key Vocabulary", "", vocab, ...tail]);
-      if (n.variant && keptIn(vocab, engTo(n.variant).slice(5))) rows.push(["NEW", ent, engTo(n.variant), "", n.variant, ...tail]);
+      others.filter(v => keptIn(vocab, engTo(v).slice(5))).forEach(v => rows.push(["NEW", ent, engTo(v), "", v, ...tail]));
       (x.fields || keptFields(x.newsFields, x.leftOut)).forEach(f => rows.push(["NEW", ent, f.key, "", f.value, ...tail]));
       return;
     }

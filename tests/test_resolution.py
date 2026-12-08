@@ -519,6 +519,38 @@ def test_a_sentence_one_tte_sentence_already_says_adds_nothing():
     assert not adds_nothing("Minister for Defence from 2011 to 2025.", ng)
 
 
+def test_every_name_an_article_gives_is_kept_with_its_articles():
+    """
+    Sundaresh Menon's card kept one name, the longest in any script, so the English articles' "Sundaresh Menon" put
+    out Lianhe Zaobao's 梅达顺 and Tamil Murasu's name, and neither was ever asked. The Singapore Prison Service was
+    titled by Berita Harian's "Perkhidmatan Penjara Singapura", and a record to create would have taken a Malay name
+    as its English one.
+    """
+    from src.export.cards import card_names
+
+    st, cna = "https://www.straitstimes.com/a", "https://www.channelnewsasia.com/b"
+    zb1, zb2 = "https://www.zaobao.com.sg/c", "https://www.zaobao.com.sg/d"
+    tm, bh = "https://www.tamilmurasu.com.sg/e", "https://www.beritaharian.sg/f"
+    name, en, others = card_names([["Sundaresh Menon", "", cna], ["梅达顺", "Menon, Sundaresh", zb1],
+                                   ["梅达顺", "Menon, Sundaresh", zb2], ["Sundaresh Menon", "", st],
+                                   ["சுந்தரேஷ் மேனன்", "Menon, Sundaresh", tm], ["Sundaresh Menon", "Sundaresh Menon", bh]])
+    assert (name, en) == ("Sundaresh Menon", "")
+    assert others == [{"name": "梅达顺", "lang": "CHI", "sources": [zb1, zb2]},
+                      {"name": "சுந்தரேஷ் மேனன்", "lang": "TAM", "sources": [tm]}]
+
+    name, en, others = card_names([["Perkhidmatan Penjara Singapura", "Singapore Prison Service", bh],
+                                   ["Singapore Prison Service", "", st]])
+    assert (name, en) == ("Singapore Prison Service", "")
+    assert others == [{"name": "Perkhidmatan Penjara Singapura", "lang": "MAY", "sources": [bh]}]
+
+    # no English article: named by the first article, with the English name the model gave
+    name, en, others = card_names([["陈劲龙", "Chen, Jinlong", zb1], ["சென் ஜின்லாங்", "Chen, Jinlong", tm]])
+    assert (name, en) == ("陈劲龙", "Chen, Jinlong") and [o["lang"] for o in others] == ["CHI", "TAM"]
+    # a name in English in a Chinese article is an English name; the fuller English spelling names the card
+    name, en, others = card_names([["Alan Chan", "", zb1], ["Alan Chan Heng Loon", "", st]])
+    assert (name, en, others) == ("Alan Chan Heng Loon", "", [])
+
+
 def test_a_wording_under_a_left_out_fact_is_on_the_card():
     """
     Khaw Boon Wan's card was left out of the deck: The Straits Times' sentence was another wording of a fact the

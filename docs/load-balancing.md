@@ -67,6 +67,9 @@ at the same time, and the changes to one record are decided together.
     facts offered unticked that the model did not propose: each carries the articles that gave it. Until 7 Dec 2026
     they carried none, and a fact with no article was asked of everyone: Sundaresh Menon's law firms and birthday,
     from Lianhe Zaobao only, were asked of a reader of Tamil, and Iskandar Jalil's affiliations of a reader of Malay.
+    Each of a record's names in another language is asked the same way, of a reader of an article that gives it. Until
+    8 Dec 2026 a record dealt a second time asked neither its names nor those facts, so the reader of Tamil it waited
+    for was never asked the Tamil name.
 13. **Changing your own decision.** On Results, each of your decisions has a **Change** button. It takes the
     record back (if no colleague holds it) and your new decision replaces the old one. Once you mark it **Done in
     TTE**, it is fixed: a correction is then a new edit in TTE. You can never change a colleague's decision.
