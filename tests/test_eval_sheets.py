@@ -128,6 +128,38 @@ def test_named_is_found_fast_and_as_a_plain_search_would():
     for text in ("Tan Kah Kee's old house reopens", "The NATIONAL LIBRARY BOARD said", "Esplanade's new hall",
                  "Tan Kah", "a library board", "", "Esplanad"):
         assert named(text) == any(n in text.lower() for n in names), text
+    found = sheets._finder(names)
+    assert found("Tan Kah Kee and the Esplanade") == {"tan kah kee", "esplanade"}
+
+
+def test_a_chinese_headline_is_searched_for_chinese_names():
+    from src.eval import sheets
+
+    zh = {"李显龙", "国家图书馆管理局"}
+    named = sheets._namer(zh, sheets.NAME_MIN_ZH)
+    assert named("李显龙出席国庆群众大会") and named("国家图书馆管理局新馆开幕")
+    assert not named("李显出席") and not named("Lee Hsien Loong")
+
+
+def test_a_name_in_too_many_headlines_marks_none_of_them():
+    """'Singapore' is in half the news: it would make the named group everything, so it is left out."""
+    from src.eval import sheets
+
+    texts = [f"Singapore story {i}" for i in range(198)] + ["Esplanade reopens in Singapore", "Nothing here"]
+    named, common = sheets._named(texts, {"singapore", "esplanade"}, sheets.NAME_MIN)
+    assert common == {"singapore"}
+    assert sum(named) == 1 and named[-2] and not named[-1]
+
+
+def test_the_relevance_total_counts_each_language_by_its_size(tmp_path):
+    from src.eval import score
+
+    key = {"a": {"app_said": True, "stratum": "kept, English", "weight": 40.0},
+           "b": {"app_said": True, "stratum": "kept, Chinese", "weight": 10.0},
+           "c": {"app_said": False, "stratum": "other, English", "weight": 100.0}}
+    label = {"a": True, "b": False, "c": False}
+    kept, dropped = score._groups(key, label, lambda k: True, lambda r: r["app_said"], bool)
+    assert sorted(kept) == [(10.0, 1, 0), (40.0, 1, 1)] and dropped == [(100.0, 1, 0)]
 
 
 def test_a_weighted_miss_counts_for_more_than_one(tmp_path):

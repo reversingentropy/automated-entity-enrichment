@@ -19,7 +19,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.eval.online import lang_of
-from src.eval.plan import by_article, recall, share
+from src.eval.plan import by_article, precision, recall, share
 
 TRUE = {"TRUE", "T", "Y", "YES", "1"}
 FALSE = {"FALSE", "F", "N", "NO", "0"}
@@ -98,21 +98,23 @@ def _agreement(sheets, join, column, label):
             print(f"    split on {label} {key}: " + ", ".join(f"{w}={m}" for w, m in v.items()))
 
 
-def _groups(key: dict, label: dict, keep, said, yes) -> tuple[list, list[list]]:
+def _groups(key: dict, label: dict, keep, said, yes) -> tuple[list[tuple], list[tuple]]:
     """
-    What the app said yes to, and each group of what it said no to, as recall() takes them: [size, rows
-    labelled, rows labelled yes]. A group's size is its rows' weights added up: each row stands for that many.
+    Each group of what the app said yes to (one per language, when drawn so), and each of what it said no
+    to, as precision() and recall() take them: (size, rows labelled, rows labelled yes). A group's size is
+    its rows' weights added up: each row stands for that many.
     """
-    kept, dropped = [0.0, 0, 0], defaultdict(lambda: [0.0, 0, 0])
+    kept, dropped = defaultdict(lambda: [0.0, 0, 0]), defaultdict(lambda: [0.0, 0, 0])
     for k, row in key.items():
         if not keep(k):
             continue
-        t = kept if said(row) else dropped[row.get("stratum") or row.get("side") or "rejected"]
+        group = row.get("stratum") or row.get("side") or ("kept" if said(row) else "rejected")
+        t = (kept if said(row) else dropped)[group]
         t[0] += row.get("weight") or 1.0
         if k in label and label[k] is not None:
             t[1] += 1
             t[2] += yes(label[k])
-    return kept, list(dropped.values())
+    return [tuple(g) for g in kept.values()], [tuple(g) for g in dropped.values()]
 
 
 def relevance(folder: Path, key_dir: Path) -> None:
@@ -146,9 +148,9 @@ def relevance(folder: Path, key_dir: Path) -> None:
     for name, keep in (("overall", lambda u: True), ("english", lambda u: lang_of(u) == "en"),
                        ("chinese", lambda u: lang_of(u) == "zh")):
         kept, dropped = _groups(key, label, keep, lambda k: k["app_said"], bool)
-        if not kept[1]:
+        if not any(g[1] for g in kept):
             continue
-        print(f"  {name:8} {pr(share(kept[2], kept[1]), recall(tuple(kept), [tuple(g) for g in dropped]))}"
+        print(f"  {name:8} {pr(precision(kept), recall(kept, dropped))}"
               f"   (misses labelled {sum(g[2] for g in dropped)})")
 
     examples = [u for u in done if label[u] and not key[u]["app_said"]]
@@ -181,9 +183,9 @@ def matching(folder: Path, key_dir: Path) -> None:
     for name, keep in (("overall", lambda p: True), ("latin", lambda p: key[p]["script"] == "latin"),
                        ("chinese", lambda p: key[p]["script"] == "chinese")):
         kept, dropped = _groups(key, sure, keep, lambda k: k["app_said_same"], lambda m: m == "Y")
-        if not kept[1]:
+        if not any(g[1] for g in kept):
             continue
-        print(f"  {name:8} {pr(share(kept[2], kept[1]), recall(tuple(kept), [tuple(g) for g in dropped]))}")
+        print(f"  {name:8} {pr(precision(kept), recall(kept, dropped))}")
     _agreement(sheets, "id", "same", "proposal")
 
 

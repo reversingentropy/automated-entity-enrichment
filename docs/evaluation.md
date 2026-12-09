@@ -6,7 +6,7 @@ Evaluation page shows, word for word: the site build reads it from here.
 
 | Part | The question | How | The team's time | Status |
 |---|---|---|---|---|
-| 1. Accuracy | Is each AI step right: relevance, extraction, matching? | Three labelled sheets, on the Evaluation page | About 5 hours each for two people, once | Built |
+| 1. Accuracy | Is each AI step right: relevance, extraction, matching? | Three labelled sheets, on the Evaluation page | About 6 hours each for two people, once | Built |
 | 2. Satisfaction | Is it good to use? | The standard ten-statement usability survey | 2 minutes, twice | Statements written |
 | 3. Reliability | Does it just run? | The nightly run history | None | Nothing to build |
 | 4. Efficiency | Is it faster than reading the news by hand? | To discuss with the team | | Not decided |
@@ -18,34 +18,47 @@ is not measured; the reason is under **Not measured**.
 
 The AI does three things, and each gets a sheet:
 
-- **Relevance:** 700 headlines. Is each one worth a look for TTE? Yes or
-  No, from the headline and summary alone, as the AI judges it.
+- **Relevance:** 1,400 headlines, 700 in each language. Is each one worth a
+  look for TTE? Yes or No, from the headline and summary alone, as the AI
+  judges it.
 - **Extraction:** 100 articles. For each name the AI found: OK, Wrong, or
   Not worth a record; any wrong detail tapped; and any name it missed added.
-- **Matching:** 300 pairs. Is the one in the news the same as the TTE
-  record? Same, Different, or Can't tell.
+- **Matching:** 300 pairs, 150 with Latin names and 150 with Chinese. Is
+  the one in the news the same as the TTE record? Same, Different, or
+  Can't tell.
 
 ### How the rows are drawn
 
 From everything the AI has handled, 2015 to now, in English and Chinese.
 Every item sits in one group, and each group is drawn at random, each year
-given rows in proportion to its size. Nothing is chosen by hand.
+given rows in proportion to its size. Nothing is chosen by hand. Each
+language (for matching, each script of the name) is drawn on its own, the
+same number of rows each, so Chinese can be scored as surely as English.
 
-| Sheet | Group | Items | Drawn | Each row stands for |
-|---|---|---:|---:|---:|
-| Relevance | the AI kept it | 27,941 | 200 | about 140 |
-| | the AI dropped it, and it names a TTE record | 91,182 | 200 | about 456 |
-| | the AI dropped it, and it names none | 176,146 | 300 | about 587 |
-| Matching | the AI matched it | 2,831 | 150 | about 19 |
-| | the AI turned down the best record it was shown | 643 | 150 | about 4 |
-| Extraction | English articles the AI found names in | 9,818 | 50 | about 196 |
-| | Chinese articles the AI found names in | 2,875 | 50 | about 58 |
+| Sheet | Group, in each language | Drawn in each |
+|---|---|---:|
+| Relevance | the AI kept it | 200 |
+| | the AI dropped it, and it names a TTE record | 200 |
+| | the AI dropped it, and it names none | 300 |
+| Matching | the AI matched it | 75 |
+| | the AI turned down the best record it was shown | 75 |
+| Extraction | articles the AI found names in | 50 |
 
-Counts as of the draw on 22 October 2026. The AI's misses are rare and hide
-where a TTE name appears, so dropped headlines naming a TTE record are drawn
-harder ("names" is mechanical: the title or summary holds an active TTE
-record's name of seven characters or more). Each row's weight puts its
-group back in proportion when the scores are added up. An extraction
+How many items each group holds, and so what each row stands for, is
+counted at the draw and written in `data/eval/0-sampling.md`. The draw of
+22 October 2026, before the split by language, counted 27,941 kept
+headlines, 91,182 dropped ones naming a TTE record and 176,146 others;
+2,831 matched pairs and 643 turned down; 9,818 English and 2,875 Chinese
+articles with names.
+
+The AI's misses are rare and hide where a TTE name appears, so dropped
+headlines naming a TTE record are drawn harder. "Names" is mechanical: the
+title or summary holds an active TTE record's name in its own language, of
+seven characters or more in English and three or more in Chinese. A name
+found in more than 1 headline in 100 of its language ("Singapore", 新加坡)
+is left out, as too common to point to anything. Each row's weight puts
+its group back in proportion when the scores are added up, and the total
+counts each language by its size. An extraction
 article whose page will not load is passed over for the next one drawn from
 its year. The draw writes all of this down, with the random seed, in
 `data/eval/0-sampling.md` before anyone labels.
@@ -78,27 +91,31 @@ For each step: precision, recall and F1, each with its 95% range, by
 language. Matching also by Latin and Chinese names, with the share marked
 Can't tell. Extraction also with the wrong details per field.
 
-How sure: about ±5.5 points on relevance precision, ±4.8 on matching
-precision, ±6 on extraction. Recall rests on rare misses, so its range is
-wider (about ±8 on relevance). Drawn 2,000 times from made-up populations
-with known answers, each score was within 0.2 points of the truth on
-average, and its range held the truth 94 to 98 times in 100
-(`python -m src.eval check`, run with the tests on every push).
+How sure, in each language: about ±5.5 points on relevance precision, ±7
+on matching precision, ±8 to 9 on extraction. Both languages together:
+about ±4, ±5 and ±6. Recall rests on rare misses, so its range is wider
+(about ±8 on relevance in each language, ±7 together). Drawn 2,000 times
+from made-up populations with known answers, each score was within 0.3
+points of the truth on average, and its range held the truth 94 to 96
+times in 100 (`python -m src.eval check`, run with the tests on every
+push). The split between the languages in those populations is a guess
+until the next draw counts it.
 
 Alongside, the Evaluation page shows, from the desk's own decisions, the
 share of suggested changes reviewers accepted, by field, language and week.
 
 ### Time
 
-About 10 hours in all, counting the shared rows twice: roughly 1¾ hours on
+About 11 hours in all, counting the shared rows twice: roughly 3¼ hours on
 relevance (about 8 seconds a row), 2 on matching (about 20 seconds), 6 on
-extraction (about 3 minutes an article). Five hours each for two labellers.
+extraction (about 3 minutes an article). Five and a half hours each for two
+labellers.
 
 ### What it cannot tell you
 
-- Nearly every row comes from the archive run on the internal model. The
-  nightly pipeline adds about 1 in 100; scoring it means running it on the
-  same rows.
+- Nearly every row comes from the archive's one-off run, not the nightly
+  pipeline, which adds about 1 in 100; scoring the nightly pipeline means
+  running it on the same rows.
 - Articles where the AI found no names are not on the extraction sheet, so
   extraction recall may read a little high.
 - Which prompt made each older answer was not recorded.
@@ -225,14 +242,15 @@ We check the AI's three steps against people. Its answers are on file for
 everything it has handled since 2015; a fair sample of them is drawn, and
 you label it.
 
-- **Relevance:** 700 headlines. Is each one worth a look for TTE?
+- **Relevance:** 1,400 headlines. Is each one worth a look for TTE?
 - **Extraction:** 100 articles. Did the AI find the right names, and miss
   any?
 - **Matching:** 300 pairs. Is the one in the news the same as the TTE
   record?
 
 Rows come from every year, each year in proportion to its size. English
-and Chinese only: Malay and Tamil get a round of their own.
+and Chinese only, each drawn on its own and in equal numbers, so each can
+be scored on its own: Malay and Tamil get a round of their own.
 
 For relevance and matching you never see the AI's answer. Your labels are
 compared with its answers on the PC that holds them, and only the scores
@@ -249,26 +267,29 @@ person each.
 A share counted on *n* random rows is within this margin of the truth 95
 times in 100: `margin = 1.96 × √(p × (1 − p) ÷ n)`, where *p* is the share.
 
-- 200 headlines the AI kept, 80% right: ±5.5 points
-- 150 pairs it matched, 90% right: ±4.8 points
-- 100 articles: about ±6 points, since the names in one article are right
-  or wrong together
+- 200 headlines the AI kept in one language, 80% right: ±5.5 points
+- 75 pairs it matched with names in one script, 90% right: ±6.8 points
+- 50 articles in one language: about ±8 points, since the names in one
+  article are right or wrong together
+
+Both languages together are surer: about ±4, ±5 and ±6.
 
 ### Why some rows count for more
 
 The AI kept 1 headline in 10. Extra rows are drawn from those it dropped,
 so its rare misses turn up. Each row then stands for the headlines like it:
-a kept one for about 140, a dropped one naming a TTE record for about 460,
-any other dropped one for about 590. Scores add rows up by what they stand
-for, so the extra rows do not tilt the result. Extraction does the same
-with its 50 Chinese and 50 English articles.
+a kept one for fewer, a dropped one for several hundred. Chinese has fewer
+headlines but as many rows, so each of its rows stands for fewer. Scores add rows up by what they stand for, so neither the
+extra rows nor the extra Chinese ones tilt the result. Matching and
+extraction do the same.
 
 ### Recall
 
 Recall is the share of the real yeses the AI caught, so it rests on the
 misses, which are rare. Each group's range is worked out on its own, by
 Jeffreys' method, which stays honest even when a group shows no misses at
-all; the groups are then added up by size.
+all; the groups are then added up by size. Where a group is small enough
+that a good part of it is drawn, its range allows for that.
 
 ### Extraction
 
@@ -287,16 +308,16 @@ Below 0.6, the rules are tightened and those rows labelled again.
 We made up populations the size of ours, with known answers, drew each
 sheet from them 2,000 times exactly as here, and scored every draw.
 
-- On average, each score was within 0.2 points of the true value.
-- The 95% ranges held the true value 94 to 98 times in 100.
+- On average, each score was within 0.3 points of the true value.
+- The 95% ranges held the true value 94 to 96 times in 100.
 
 The check runs with the tests on every change (`python -m src.eval check`).
 
 ### What it cannot tell you
 
-- Nearly every row comes from the archive run on the internal model. The
-  nightly pipeline adds about 1 in 100; scoring it means running it on
-  these same rows, with no new labelling.
+- Nearly every row comes from the archive's one-off run, not the nightly
+  pipeline, which adds about 1 in 100; scoring the nightly pipeline means
+  running it on these same rows, with no new labelling.
 - Articles where the AI found no names are not on the extraction sheet, so
   extraction recall may read a little high.
 - An old article whose page no longer loads is passed over for the next

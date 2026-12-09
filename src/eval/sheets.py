@@ -24,7 +24,9 @@ from pathlib import Path
 import pandas as pd
 
 from src.eval.online import SECONDS_BETWEEN_PAGES, TEXTS, lang_of
-from src.eval.plan import SEED, SHARED, SIZES, allocate
+from collections import Counter
+
+from src.eval.plan import LABELS, SEED, SHARED, SIZES, allocate
 from src.export.cards import IDENTIFYING, plausible
 from src.shared.pagination import fetch_all
 from src.shared.supabase_client import get_client
@@ -32,12 +34,16 @@ from src.shared.supabase_client import get_client
 RELEVANCE_ANSWERS = Path("data/backfill/answers/relevance.csv")
 LANGS = ("en", "zh")     # Malay and Tamil are a round of their own
 
-# The relevance sheet is a stratified sample, in three parts that between them cover every article: what
-# the app called relevant, and the two halves of what it rejected, split by whether the article names a
-# record TTE holds. The split is mechanical (see NAME_MIN) and applied to every article, so every article
-# had a known chance of being drawn and the estimate is unbiased. Misses concentrate in the named half,
-# which is why it is sampled harder; its weight puts it back in proportion.
-NAME_MIN = 7           # shortest TTE name allowed to mark an article "named"
+# The relevance sheet is a stratified sample, drawn for each language on its own, in three parts that
+# between them cover every article: what the app called relevant, and the two halves of what it rejected,
+# split by whether the article names a record TTE holds. The split is mechanical (see NAME_MIN) and applied
+# to every article, so every article had a known chance of being drawn and the estimate is unbiased. Misses
+# concentrate in the named half, which is why it is sampled harder; its weight puts it back in proportion.
+# A Chinese headline is searched for TTE's Chinese names, an English one for its English names; a name
+# found in more than COMMON of its language's headlines ("Singapore", 新加坡) says nothing and is left out.
+NAME_MIN = 7           # shortest English TTE name allowed to mark an article "named"
+NAME_MIN_ZH = 3        # shortest Chinese one: most Chinese names are three characters
+COMMON = 0.01          # a name in more than 1 headline in 100 of its language marks none of them
 CJK = re.compile(r"[\u4e00-\u9fff]")
 STRATA = {"kept": "the app called it relevant", "named": "rejected, names a TTE record", "other": "rejected, names none"}
 
@@ -98,24 +104,53 @@ def _record(out: Path, sheet: str, groups: dict) -> None:
     _sampling_note(out, plan)
 
 
-def _names_in_tte() -> set[str]:
+def _names_in_tte() -> dict[str, set[str]]:
+    """Active TTE names long enough to mean something: {"en": Latin names, "zh": Chinese ones}."""
     rows = fetch_all(lambda: get_client().from_("entities").select("name,is_active"), order="uid")
-    return {r["name"].lower() for r in rows if r.get("is_active") and len(r["name"]) >= NAME_MIN}
+    out = {"en": set(), "zh": set()}
+    for r in rows:
+        name = (r.get("name") or "").strip().lower()
+        if not r.get("is_active") or not name:
+            continue
+        if CJK.search(name):
+            if len(name) >= NAME_MIN_ZH:
+                out["zh"].add(name)
+        elif len(name) >= NAME_MIN:
+            out["en"].add(name)
+    return out
 
 
-def _namer(names: set[str]):
+def _finder(names: set[str], k: int = NAME_MIN):
     """
-    Whether a text holds any of the names: `any(n in text.lower() for n in names)`, found through each
-    name's first NAME_MIN letters so that 300,000 headlines take seconds rather than days.
+    The names a text holds: `{n for n in names if n in text.lower()}`, found through each name's first k
+    letters so that 300,000 headlines take seconds rather than days. Every name must be k letters or more.
     """
     heads: dict[str, list[str]] = {}
     for n in names:
-        heads.setdefault(n[:NAME_MIN], []).append(n)
+        heads.setdefault(n[:k], []).append(n)
 
-    def named(text: str) -> bool:
+    def found(text: str) -> set[str]:
         t = text.lower()
-        return any(t.startswith(n, i) for i in range(len(t) - NAME_MIN + 1) for n in heads.get(t[i:i + NAME_MIN], ()))
-    return named
+        return {n for i in range(len(t) - k + 1) for n in heads.get(t[i:i + k], ()) if t.startswith(n, i)}
+    return found
+
+
+def _namer(names: set[str], k: int = NAME_MIN):
+    """Whether a text holds any of the names."""
+    found = _finder(names, k)
+    return lambda text: bool(found(text))
+
+
+def _named(texts: list[str], names: set[str], k: int) -> tuple[list[bool], set[str]]:
+    """
+    Whether each text names a TTE record, leaving out names too common to point to anything: those found
+    in more than COMMON of the texts. Returns the verdicts and the names left out.
+    """
+    found = _finder(names, k)
+    hits = [found(t) for t in texts]
+    seen = Counter(n for h in hits for n in h)
+    common = {n for n, c in seen.items() if c > COMMON * len(texts)}
+    return [bool(h - common) for h in hits], common
 
 
 def relevance(out: Path) -> None:
@@ -124,34 +159,47 @@ def relevance(out: Path) -> None:
                                  chunksize=100_000,
                                  usecols=["url", "source", "title", "description", "published", "relevant"]))
     rows = rows.drop_duplicates(subset="url")
-    rows = rows[[lang_of(u) in LANGS for u in rows.url]]
+    rows["lang"] = [lang_of(u) for u in rows.url]
+    rows = rows[rows.lang.isin(LANGS)]
     if rows.empty:
         raise SystemExit(f"No archive rows in {RELEVANCE_ANSWERS}.")
     said_yes = rows.relevant.str.upper() == "TRUE"
 
     # The rule that splits the rejects, applied to every one of them: does the title or description name a
-    # record TTE holds? Nothing is chosen by hand, so the two halves are populations whose sizes are known.
-    named = _namer(_names_in_tte())
-    is_named = pd.Series([not y and named(t + " " + d) for y, t, d in zip(said_yes, rows.title, rows.description)],
-                         index=rows.index)
-    pops = {"kept": rows[said_yes], "named": rows[~said_yes & is_named], "other": rows[~said_yes & ~is_named]}
+    # record TTE holds, in the headline's own language? Nothing is chosen by hand, so the two halves are
+    # populations whose sizes are known.
+    names = _names_in_tte()
+    is_named = pd.Series(False, index=rows.index)
+    left_out = {}
+    for lang, k in (("en", NAME_MIN), ("zh", NAME_MIN_ZH)):
+        mine = rows[rows.lang == lang]
+        verdicts, left_out[lang] = _named((mine.title + " " + mine.description).tolist(), names[lang], k)
+        is_named[mine.index] = verdicts
+    is_named &= ~said_yes
 
     rng = random.Random(SEED)
     drawn, groups = [], {}
-    for g, pop in pops.items():
-        got, years, _ = by_year(list(pop.index), lambda i: rows.published[i][:4] or "unknown", SIZES["relevance"][g], rng)
-        drawn += [(i, g, w) for i, w in got]
-        groups[g] = {"label": STRATA[g], "population": len(pop), "drawn": len(got), "years": years}
+    for lang in SIZES["relevance"]:
+        here = rows.lang == lang
+        pops = {"kept": rows[here & said_yes], "named": rows[here & is_named], "other": rows[here & ~said_yes & ~is_named]}
+        for g, pop in pops.items():
+            label = f"{STRATA[g]}, {LABELS[lang]}"
+            got, years, _ = by_year(list(pop.index), lambda i: rows.published[i][:4] or "unknown",
+                                    SIZES["relevance"][lang][g], rng)
+            drawn += [(i, label, g == "kept", w) for i, w in got]
+            groups[f"{g}-{lang}"] = {"label": label, "population": len(pop), "drawn": len(got), "years": years}
+    groups["names_left_out"] = {lang: sorted(n)[:50] for lang, n in left_out.items()}
     rng.shuffle(drawn)
 
-    picked = rows.loc[[i for i, _, _ in drawn]]
+    picked = rows.loc[[i for i, _, _, _ in drawn]]
     sheet = pd.DataFrame({
         "url": picked.url, "source": picked.source, "published": picked.published.str[:10],
         "title": picked.title, "description": picked.description, "relevant": "",
     })
-    key = pd.DataFrame({"url": picked.url, "app_said": [g == "kept" for _, g, _ in drawn],
-                        "stratum": [STRATA[g] for _, g, _ in drawn], "weight": [round(w, 3) for _, _, w in drawn],
-                        "year": picked.published.str[:4].tolist()})
+    key = pd.DataFrame({"url": picked.url, "app_said": [kept for _, _, kept, _ in drawn],
+                        "stratum": [label for _, label, _, _ in drawn],
+                        "weight": [round(w, 3) for _, _, _, w in drawn],
+                        "year": picked.published.str[:4].tolist(), "language": picked.lang.tolist()})
     _write(out, "1-relevance", sheet, key,
            "Fill in 'relevant' with TRUE or FALSE for every row. TRUE = the article names an "
            "entity the authority file holds or should hold, AND reports a fact that would change "
@@ -181,6 +229,7 @@ def _sampling_note(out: Path, plan: dict) -> None:
         p = plan[sheet]
         lines += [f"## {name} ({p['drawn_on']}, seed `{p['seed']}`)", "",
                   f"| group | {unit} | drawn | each stands for |", "|---|---:|---:|---:|"]
+        p = {**p, "groups": {k: g for k, g in p["groups"].items() if "label" in g}}
         for g in p["groups"].values():
             stands = g["population"] / g["drawn"] if g["drawn"] else 0
             lines.append(f"| {g['label']} | {g['population']:,} | {g['drawn']} | about {stands:,.0f} |")
@@ -192,14 +241,22 @@ def _sampling_note(out: Path, plan: dict) -> None:
             lines.append(f"| {y} | " + " | ".join(
                 "{:,} / {}".format(*g["years"].get(y, [0, 0])) for g in p["groups"].values()) + " |")
         lines.append("")
+    common = ((plan.get("relevance") or {}).get("groups") or {}).get("names_left_out") or {}
+    if any(common.values()):
+        lines += ["Names left out of the relevance split as too common: " + "; ".join(
+            f"{LABELS[lang]}: " + ", ".join(ns) for lang, ns in common.items() if ns) + ".", ""]
     passed = (plan.get("extraction") or {}).get("groups", {})
     if any(g.get("passed_over") for g in passed.values()):
         lines += [f"Extraction articles whose page would not give its text, passed over for the next drawn from "
                   f"the same year: " + ", ".join(f"{g['label']} {g.get('passed_over', 0)}" for g in passed.values()) + ".",
                   "Each drawn article stands for its year's whole group, those included.", ""]
-    lines += ["The relevance split between the two rejected groups is mechanical: an article is *named*",
-              f"when its title or description contains the name of an active TTE record of at least {NAME_MIN}",
-              "characters. Misses concentrate there, which is why it is drawn harder; the weight puts it back",
+    lines += ["Relevance and matching are drawn for each language (matching: each script of the name) on its",
+              "own, so each can be scored on its own; the total counts each by its size.", "",
+              "The relevance split between the two rejected groups is mechanical: an article is *named*",
+              "when its title or description contains the name of an active TTE record in its own language,",
+              f"at least {NAME_MIN} characters for an English name and {NAME_MIN_ZH} for a Chinese one. A name found in",
+              f"more than {COMMON:.0%} of its language's headlines is left out, as too common to point to anything.",
+              "Misses concentrate in the named group, which is why it is drawn harder; the weight puts it back",
               "in proportion.", "",
               "Each score's 95% range is worked out from the labels (src/eval/plan.py); `python -m src.eval",
               "check` shows the ranges hold the true value about 95 times in 100.", "",
@@ -245,19 +302,23 @@ def matching(out: Path) -> None:
                          if p["resolution_action"] == "MATCH_AND_UPDATE" and p["matched_uid"]],
              "rejected": [(p, plausible(p["candidates"])[0]["canonical_uid"]) for p in props
                           if p["resolution_action"] == "CREATE_NEW" and plausible(p.get("candidates") or [])]}
+    def script(p):
+        return "chinese" if CJK.search(ents[p["extracted_id"]].get("entity_name") or "") else "latin"
+
     rng = random.Random(SEED)
     picked, groups = [], {}
-    for side, pairs in sides.items():
-        pairs = [x for x in pairs if usable(*x)]
-        got, years, _ = by_year(pairs, lambda x: (article(x[0]).get("pubDate") or "")[:4] or "unknown",
-                                SIZES["matching"][side], rng)
-        picked += [(p, uid, side, w) for (p, uid), w in got]
-        groups[side] = {"label": f"the app {'matched' if side == 'matched' else 'did not match'}",
-                        "population": len(pairs), "drawn": len(got), "years": years}
+    for sc in SIZES["matching"]:
+        for side, pairs in sides.items():
+            pairs = [x for x in pairs if usable(*x) and script(x[0]) == sc]
+            label = f"the app {'matched' if side == 'matched' else 'did not match'}, {LABELS[sc]}"
+            got, years, _ = by_year(pairs, lambda x: (article(x[0]).get("pubDate") or "")[:4] or "unknown",
+                                    SIZES["matching"][sc][side], rng)
+            picked += [(p, uid, side, label, w) for (p, uid), w in got]
+            groups[f"{side}-{sc}"] = {"label": label, "population": len(pairs), "drawn": len(got), "years": years}
     rng.shuffle(picked)
 
     rows, key = [], []
-    for p, uid, side, w in picked:
+    for p, uid, side, label, w in picked:
         e, rec, art = ents[p["extracted_id"]], records[uid], article(p)
         rows.append({
             "id": p["id"],
@@ -272,8 +333,8 @@ def matching(out: Path) -> None:
             "same": "",
         })
         key.append({"id": p["id"], "app_said_same": side == "matched", "tte_id": uid,
-                    "script": "chinese" if CJK.search(e.get("entity_name", "")) else "latin",
-                    "side": side, "weight": round(w, 3), "year": (art.get("pubDate") or "")[:4]})
+                    "script": script(p), "side": side, "stratum": label,
+                    "weight": round(w, 3), "year": (art.get("pubDate") or "")[:4]})
     _write(out, "2-matching", pd.DataFrame(rows), pd.DataFrame(key),
            "Fill in 'same' with Y, N or ? for every row. Y = the sentence and the TTE record "
            "describe one and the same person or thing. ? = the row does not carry enough to "

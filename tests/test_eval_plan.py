@@ -70,4 +70,21 @@ def test_the_ranges_hold_the_truth_about_95_times_in_100():
 
 def test_the_shared_rows_fit_inside_each_sheet():
     for sheet, n in plan.SHARED.items():
-        assert 0 < n < sum(plan.SIZES[sheet].values())
+        assert 0 < n < plan.rows(sheet)
+
+
+def test_each_language_is_drawn_as_fully_as_the_other():
+    assert plan.rows("relevance") == 1400 and plan.rows("matching") == 300 and plan.rows("extraction") == 100
+    assert plan.SIZES["relevance"]["en"] == plan.SIZES["relevance"]["zh"]
+    assert plan.SIZES["matching"]["latin"] == plan.SIZES["matching"]["chinese"]
+
+
+def test_a_language_drawn_harder_than_its_size_does_not_tilt_the_total():
+    """Chinese, a fifth of the items, has as many rows as English: the total counts each by its size."""
+    en, zh = (8000, 200, 180), (2000, 200, 120)          # 90% and 60% right
+    p, lo, hi = plan.precision([en, zh])
+    assert p == pytest.approx((8000 * 0.9 + 2000 * 0.6) / 10_000) and lo < p < hi
+    assert plan.precision([en])[0] == pytest.approx(0.9) == plan.precision(en)[0]
+    # recall over both, each group scaled to its size
+    r = plan.recall([en, zh], [(30_000, 300, 3)])
+    assert r[0] == pytest.approx((7200 + 1200) / (7200 + 1200 + 300))

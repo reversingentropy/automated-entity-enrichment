@@ -10,7 +10,7 @@ headlines the AI dropped, each row carries a weight: how many items like it it s
 
 How sure a score is depends on what it is:
 - a share counted on rows, such as precision: Jeffreys' interval, which stays honest when the count is
-  small or nil (share);
+  small or nil (share); over both languages, each language's share counted by its size (precision);
 - recall, which adds up groups of different sizes: each group's share drawn from its own Jeffreys range,
   scaled to the group's size, and the groups combined (recall);
 - extraction, where the names in one article are right or wrong together: whole articles redrawn 2,000
@@ -27,14 +27,21 @@ from statistics import NormalDist
 import numpy as np
 
 SEED = 20260824
-# Rows drawn per group. Relevance draws harder from what the AI dropped, since what it wrongly dropped is
-# rare and hides where a TTE name appears; matching draws as many of its no's as its yes's; extraction as
-# many Chinese articles as English ones, so each language can be scored on its own.
+# Rows drawn per group, each language (matching: each script of the name) drawn on its own so that each can
+# be scored on its own, Chinese as surely as English. Relevance draws harder from what the AI dropped,
+# since what it wrongly dropped is rare and hides where a TTE name appears; matching draws as many of its
+# no's as its yes's; extraction as many Chinese articles as English ones.
 SIZES = {
-    "relevance": {"kept": 200, "named": 200, "other": 300},
-    "matching": {"matched": 150, "rejected": 150},
+    "relevance": {lang: {"kept": 200, "named": 200, "other": 300} for lang in ("en", "zh")},
+    "matching": {script: {"matched": 75, "rejected": 75} for script in ("latin", "chinese")},
     "extraction": {"zh": 50, "en": 50},
 }
+LABELS = {"en": "English", "zh": "Chinese", "latin": "Latin names", "chinese": "Chinese names"}
+
+
+def rows(sheet: str) -> int:
+    """All the rows a sheet draws."""
+    return sum(sum(v.values()) if isinstance(v, dict) else v for v in SIZES[sheet].values())
 # Rows every labeller is given, for agreement between them (eval_shared() in sql/19_evaluation.sql). Fewer
 # for extraction, where a row is a whole article: twenty of those take an hour.
 SHARED = {"relevance": 50, "matching": 50, "extraction": 20}
@@ -60,35 +67,67 @@ def allocate(sizes: dict, n: int) -> dict:
     return out
 
 
-def _jeffreys(hits: int, n: int, rng: np.random.Generator, draws: int = DRAWS) -> np.ndarray:
-    """Shares the count could have come from: Beta(hits + ½, n − hits + ½)."""
-    return rng.beta(hits + 0.5, n - hits + 0.5, draws)
+def _jeffreys(hits: int, n: int, rng: np.random.Generator, draws: int = DRAWS, size: float | None = None) -> np.ndarray:
+    """
+    Shares the count could have come from: Beta(hits + ½, n − hits + ½). Given the group's size, the share
+    of the group itself: the rows labelled are known, and only the rest are drawn, so a group drawn half
+    whole (the 160 or so Chinese names matching turned down) is not given the range of an endless one.
+    """
+    q = rng.beta(hits + 0.5, n - hits + 0.5, draws)
+    rest = int(round(size)) - n if size else 0
+    if rest <= 0:
+        return q
+    return (hits + rng.binomial(rest, q)) / (n + rest)
 
 
-def share(hits: int, n: int, seed: int = SEED) -> tuple[float, float, float]:
-    """A share counted on n rows, and its 95% range."""
+def share(hits: int, n: int, seed: int = SEED, size: float | None = None) -> tuple[float, float, float]:
+    """A share counted on n rows (of a group of `size`, if given), and its 95% range."""
     if not n:
         return math.nan, math.nan, math.nan
-    lo, hi = np.percentile(_jeffreys(hits, n, np.random.default_rng(seed)), [2.5, 97.5])
+    lo, hi = np.percentile(_jeffreys(hits, n, np.random.default_rng(seed), size=size), [2.5, 97.5])
     return hits / n, float(lo), float(hi)
 
 
-def recall(kept: tuple, dropped: list[tuple], seed: int = SEED) -> tuple[float, float, float]:
+def _several(groups) -> list[tuple]:
+    """One group (size, rows, hits) or a list of them, as a list of those with rows."""
+    groups = [groups] if groups and isinstance(groups[0], (int, float)) else list(groups)
+    return [g for g in groups if g[1]]
+
+
+def precision(kept, seed: int = SEED) -> tuple[float, float, float]:
+    """
+    The share of what the AI said yes to that a labeller called a yes, and its 95% range. `kept` is one
+    group (its size, rows labelled, rows labelled yes) or several, such as one per language: each group's
+    share then counts by its size, so a language drawn harder than its size does not tilt the total.
+    """
+    kept = _several(kept)
+    if not kept:
+        return math.nan, math.nan, math.nan
+    if len(kept) == 1:
+        s, n, h = kept[0]
+        return share(h, n, seed, size=s)
+    total = sum(s for s, _, _ in kept)
+    rng = np.random.default_rng(seed)
+    drawn = sum((s * _jeffreys(h, n, rng, size=s) for s, n, h in kept), np.zeros(DRAWS)) / total
+    lo, hi = np.percentile(drawn, [2.5, 97.5])
+    return sum(s * h / n for s, n, h in kept) / total, float(lo), float(hi)
+
+
+def recall(kept, dropped: list[tuple], seed: int = SEED) -> tuple[float, float, float]:
     """
     Of everything a labeller called a yes, the share the AI said yes to: found / (found + missed), and its
     95% range. Each group is (its size, rows labelled, rows labelled yes): `kept` the group the AI said yes
-    to, `dropped` each it said no to. A group's count is scaled up to its size, so a miss found among rows
-    that each stand for 600 headlines counts for 600.
+    to (or a list of them, one per language), `dropped` each it said no to. A group's count is scaled up to
+    its size, so a miss found among rows that each stand for 600 headlines counts for 600.
     """
-    size, n, hits = kept
-    dropped = [g for g in dropped if g[1]]
-    if not n:
+    kept, dropped = _several(kept), _several(dropped)
+    if not kept:
         return math.nan, math.nan, math.nan
-    found = size * hits / n
+    found = sum(s * h / n for s, n, h in kept)
     missed = sum(s * h / k for s, k, h in dropped)
     rng = np.random.default_rng(seed)
-    f = size * _jeffreys(hits, n, rng)
-    m = sum((s * _jeffreys(h, k, rng) for s, k, h in dropped), np.zeros(DRAWS))
+    f = sum((s * _jeffreys(h, n, rng, size=s) for s, n, h in kept), np.zeros(DRAWS))
+    m = sum((s * _jeffreys(h, k, rng, size=s) for s, k, h in dropped), np.zeros(DRAWS))
     lo, hi = np.percentile(f / (f + m), [2.5, 97.5])
     return (found / (found + missed) if found + missed else math.nan), float(lo), float(hi)
 
@@ -160,9 +199,13 @@ def _bca(point: float, spread: np.ndarray, jack: np.ndarray) -> tuple[float, flo
 # The made-up world check() runs in: groups the size of ours (data/eval/0-sampling.md, 2026-10-22), and
 # rates chosen to be hard rather than flattering: misses rare and commoner in some years than others, and
 # in extraction whole articles that go well or badly together. Each group: (items, share a labeller says yes).
+# The draw of 2026-10-22 did not split relevance or matching by language, so the split between English and
+# Chinese below is a guess (Chinese about a quarter, as in extraction) until the sheets are drawn again.
 WORLD = {
-    "relevance": {"kept": (27_941, 0.80), "named": (91_182, 0.03), "other": (176_146, 0.005)},
-    "matching": {"matched": (2_831, 0.90), "rejected": (643, 0.10)},
+    "relevance": {"en": {"kept": (21_000, 0.80), "named": (70_000, 0.03), "other": (140_000, 0.005)},
+                  "zh": {"kept": (7_000, 0.75), "named": (20_000, 0.03), "other": (37_000, 0.008)}},
+    "matching": {"latin": {"matched": (2_200, 0.90), "rejected": (480, 0.10)},
+                 "chinese": {"matched": (630, 0.85), "rejected": (160, 0.15)}},
     "extraction": {"zh": (2_875, 0.70), "en": (9_818, 0.85)},     # articles; share of their names right
 }
 YEARS = 12
@@ -221,24 +264,30 @@ def check(sims: int = 2000, seed: int = SEED, redraws: int = 1000) -> list[dict]
     out = []
 
     for sheet, yes_group, no_groups in (("Relevance", "kept", ("named", "other")), ("Matching", "matched", ("rejected",))):
-        world = {g: _cells(rng, *WORLD[sheet.lower()][g]) for g in (yes_group, *no_groups)}
-        size = {g: int(s.sum()) for g, (s, _) in world.items()}
-        yes = {g: int(y.sum()) for g, (_, y) in world.items()}
-        truth_p = yes[yes_group] / size[yes_group]
-        truth_r = yes[yes_group] / sum(yes.values())
-        precision, rec = [], []
+        langs = list(WORLD[sheet.lower()])
+        world = {(l, g): _cells(rng, *WORLD[sheet.lower()][l][g]) for l in langs for g in (yes_group, *no_groups)}
+        size = {k: int(s.sum()) for k, (s, _) in world.items()}
+        yes = {k: int(y.sum()) for k, (_, y) in world.items()}
+        # scored overall, and each language on its own, as score.py reports them
+        parts = {sheet: langs, **{f"{sheet} ({LABELS[l]})": [l] for l in langs}}
+        got = {name: ([], []) for name in parts}
         for i in range(sims):
-            drawn = {g: _draw(rng, *world[g], SIZES[sheet.lower()][g]) for g in world}
-            precision.append(share(drawn[yes_group][1], drawn[yes_group][0], seed=i))
-            rec.append(recall((size[yes_group], *drawn[yes_group]),
-                              [(size[g], *drawn[g]) for g in no_groups], seed=i))
-        out += [_tally(sheet, "precision", truth_p, precision), _tally(sheet, "recall", truth_r, rec)]
+            drawn = {(l, g): _draw(rng, *world[l, g], SIZES[sheet.lower()][l][g]) for l, g in world}
+            for name, ls in parts.items():
+                kept = [(size[l, yes_group], *drawn[l, yes_group]) for l in ls]
+                got[name][0].append(precision(kept, seed=i))
+                got[name][1].append(recall(kept, [(size[l, g], *drawn[l, g]) for l in ls for g in no_groups], seed=i))
+        for name, ls in parts.items():
+            found = sum(yes[l, yes_group] for l in ls)
+            truth_p = found / sum(size[l, yes_group] for l in ls)
+            truth_r = found / sum(yes[l, g] for l in ls for g in (yes_group, *no_groups))
+            out += [_tally(name, "precision", truth_p, got[name][0]), _tally(name, "recall", truth_r, got[name][1])]
 
     world = {g: _articles(rng, *WORLD["extraction"][g]) for g in WORLD["extraction"]}
     ok = sum(int(w["ok"].sum()) for w in world.values())
     truth_p = ok / (ok + sum(int(w["bad"].sum()) for w in world.values()))
     truth_r = ok / (ok + sum(int(w["missed"].sum()) for w in world.values()))
-    precision, rec = [], []
+    prec, rec = [], []
     for i in range(sims):
         articles = []
         for g, w in world.items():
@@ -250,9 +299,9 @@ def check(sims: int = 2000, seed: int = SEED, redraws: int = 1000) -> list[dict]
                     articles.append({"group": g, "weight": len(pool) / k,
                                      "ok": w["ok"][a], "bad": w["bad"][a], "missed": w["missed"][a]})
         got = by_article(articles, seed=i, redraws=redraws)
-        precision.append(got["precision"])
+        prec.append(got["precision"])
         rec.append(got["recall"])
-    out += [_tally("Extraction", "precision", truth_p, precision), _tally("Extraction", "recall", truth_r, rec)]
+    out += [_tally("Extraction", "precision", truth_p, prec), _tally("Extraction", "recall", truth_r, rec)]
     return out
 
 
@@ -262,9 +311,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--sims", type=int, default=2000, help="draws of each sheet")
     args = parser.parse_args(argv)
     print(f"Each sheet drawn {args.sims:,} times from a made-up population whose answers are known, and scored.")
-    print(f"  {'sheet':10} {'measure':9} {'true':>5} {'average':>7} {'off by':>7} {'range':>7} {'range held the truth':>21}")
+    print(f"  {'sheet':26} {'measure':9} {'true':>5} {'average':>7} {'off by':>7} {'range':>7} {'range held the truth':>21}")
     for r in check(args.sims):
-        print(f"  {r['sheet']:10} {r['measure']:9} {r['truth']:5.3f} {r['average']:7.3f} {100 * r['off']:+6.1f}pt "
+        print(f"  {r['sheet']:26} {r['measure']:9} {r['truth']:5.3f} {r['average']:7.3f} {100 * r['off']:+6.1f}pt "
               f"±{100 * r['margin']:4.1f}pt {100 * r['inside']:20.1f}%")
     print("A 95% range should hold the truth about 95 times in 100; 'off by' is the average error, in points.")
     return 0
