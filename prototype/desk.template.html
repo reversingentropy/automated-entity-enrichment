@@ -538,7 +538,31 @@
   .evmaths{margin-top:1rem;padding-top:.7rem;border-top:1px solid var(--rule)}
   .evmaths summary{cursor:pointer;font-weight:700}
   .evmaths[open] summary{margin-bottom:.5rem}
-  @media (max-width:42rem){.evtrio{grid-template-columns:1fr}.evext{grid-template-columns:1fr}.evtext{max-height:45vh}.evrec div{grid-template-columns:1fr}.evtask{grid-template-columns:1fr}}
+  /* On a phone: one column; the record's details stay beside their labels; every answer is big enough for a
+     finger (44 px); matching's three answers sit in one row, so the bar that follows the page stays low; and
+     once a name is selected in the article, the button to add it floats above Save rather than a scroll away. */
+  @media (max-width:42rem){
+    .evext{grid-template-columns:1fr}.evtext{max-height:50vh}.evtask{grid-template-columns:1fr}
+    .evrec div{grid-template-columns:minmax(5.5rem,38%) minmax(0,1fr);gap:.5rem}
+    .evtrio{gap:.5rem}.evtrio .stamp{padding:.6rem .35rem;min-height:3.4rem}.evtrio .stamp b{font-size:1rem}
+    .ev3,.evchips{gap:.5rem}
+    .ev3 button,.evchip{min-height:2.75rem;padding:.45rem .75rem;font-size:.93rem}
+    .evhead .quiet{min-height:2.75rem;padding:.4rem 0}
+    .evname textarea{font-size:1rem}
+    #evadd:not([disabled]){position:fixed;left:1rem;right:1rem;bottom:calc(6.4rem + env(safe-area-inset-bottom));z-index:20;
+      min-height:3rem;background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(20,25,40,.25)}
+  }
+  @media (max-width:21rem){.evtrio{grid-template-columns:1fr}}
+  /* The whole desk on a phone. Every page already fits the width; what a finger needs on top: anything to tap at
+     least 44 px high (or, where a small mark sits in running text, an invisible margin round it that takes the tap),
+     and fields at 16 px, below which an iPhone zooms the page in on every tap and leaves it zoomed. */
+  @media (max-width:42rem){
+    input,select,textarea{font-size:16px!important}
+    .quiet{min-height:2.75rem;display:inline-flex;align-items:center}
+    .hm .chips button,.hm .practise button,.seg button,.more,.rtabs button,.cands button,.newrec,.sidefoot button{min-height:2.75rem}
+    .label .src a,.pills button,.ref{position:relative}
+    .label .src a::after,.pills button::after,.ref::after{content:"";position:absolute;inset:-.6rem -.35rem}
+  }
 </style>
 </head>
 <body>
