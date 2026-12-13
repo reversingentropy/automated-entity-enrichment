@@ -39,7 +39,7 @@
     const how = q("#veil .evguidebox");
     out.howFirstVisit = !!how && /How the evaluation works/.test(how.innerHTML) && /1,400 headlines/.test(how.innerHTML)
       && !!how.querySelector("details.evmaths:not([open])") && /Jeffreys/.test(how.innerHTML) && /kappa = /.test(how.innerHTML)
-      && /held the true value 94 to 98 times in 100/.test(how.innerHTML);
+      && /held the true value 94 to 96 times in 100/.test(how.innerHTML);
     key("y"); await tick(20);
     act("ev-guide-close");
     out.howCloses = !q("#veil") && !F.evalLabels.length;

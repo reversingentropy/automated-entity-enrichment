@@ -135,8 +135,9 @@ def recall(kept, dropped: list[tuple], seed: int = SEED) -> tuple[float, float, 
 def by_article(articles: list[dict], seed: int = SEED, redraws: int = REDRAWS) -> dict[str, tuple[float, float, float]]:
     """
     Extraction's precision and recall, each with a 95% range from redrawing whole articles within each
-    group. An article is {"group", "weight", "ok", "bad", "missed"}: its names marked OK, its names marked
-    wrong or not worth a record, the names it should have had, and how many articles like it it stands for.
+    group. An article is {"group", "weight", "ok", "bad", "missed"}: its names marked OK or not worth a
+    record (extraction is not asked to judge notability), its names marked wrong, the names it should have
+    had, and how many articles like it it stands for.
 
     The range is the redraws' middle 95%, corrected for the lean of a count like the missed names, where a
     few articles miss many (Efron's BCa: the bias from where the score falls among its redraws, the lean

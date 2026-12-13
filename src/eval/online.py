@@ -2,6 +2,7 @@
 The three labelled sheets, labelled on the desk's Evaluation page instead of in Excel.
 
     python -m src.eval online publish      # the sheets' rows to the page (sql/19_evaluation.sql)
+    python -m src.eval online publish --drop-labels   # the same, when labels sit on rows a new draw drops
     python -m src.eval online pull         # the labels back, as the returned sheets score reads
     python -m src.eval online results      # score them, and show the report on the page
 
@@ -16,6 +17,13 @@ cannot be spotted from a headline, so the articles' text goes up with them:
 fetched once, ten seconds apart, when the sheet is drawn (sheets.readable) and
 kept beside the sheets; `publish` fetches only what is still missing, and
 `--no-fetch` publishes with what is kept.
+
+A new draw replaces the one before it: `publish` takes off the page every
+row the sheets no longer hold, so two draws never mix (the first rows of
+each sheet are everyone's, by their place on the sheet). A label goes with
+its row, so when labels sit on rows being taken off, `publish` changes
+nothing unless told `--drop-labels`, and then saves them to a file beside
+the sheets first.
 """
 
 import contextlib
@@ -103,9 +111,23 @@ def fetch_texts(folder: str | Path = "data/eval", fetch=None, pause: float = SEC
     return kept
 
 
-def publish(folder: str | Path = "data/eval", fetch: bool = True) -> dict[str, int]:
-    """Put the rows where the Evaluation page reads them. Run again, it updates them; labels are kept."""
+def dropped(have: list[dict], rows: list[dict]) -> list[tuple[str, str]]:
+    """The (task, item) pairs on the page that the sheets no longer hold."""
+    keep = {(r["task"], r["item"]) for r in rows}
+    return sorted({(h["task"], h["item"]) for h in have} - keep)
+
+
+def publish(folder: str | Path = "data/eval", fetch: bool = True, drop_labels: bool = False) -> dict[str, int] | None:
+    """
+    Put the rows where the Evaluation page reads them, in place of any earlier draw. A row the sheets still
+    hold is updated and keeps its labels; a row they no longer hold is taken off first, with its labels.
+    When it has any, nothing changes (None) unless `drop_labels`, and those labels are saved to a file
+    beside the sheets before anything is taken off.
+    """
+    import datetime as dt
+
     from src.eval.guide import stale
+    from src.shared.pagination import fetch_all
     from src.shared.supabase_client import get_client
     for line in stale():
         print("  Note: " + line)
@@ -113,6 +135,27 @@ def publish(folder: str | Path = "data/eval", fetch: bool = True) -> dict[str, i
     texts = fetch_texts(folder) if fetch else json.loads(cached.read_text(encoding="utf-8")) if cached.exists() else {}
     rows = items(folder, texts)
     client = get_client()
+    have = fetch_all(lambda: client.from_("eval_items").select("task,item").order("task").order("item"), order="")
+    gone = dropped(have, rows)
+    if gone:
+        off = set(gone)
+        labelled = [r for r in fetch_all(lambda: client.from_("eval_labels").select("*")
+                                          .order("task").order("item").order("labeller"), order="")
+                    if (r["task"], r["item"]) in off]
+        if labelled and not drop_labels:
+            print(f"Nothing published: {len(labelled)} label(s) sit on rows of the earlier draw that these sheets "
+                  f"no longer hold. To save them to a file and take them off with their rows, run again with --drop-labels.")
+            return None
+        if labelled:
+            saved = Path(folder) / f"dropped-labels-{dt.datetime.now():%Y-%m-%d-%H%M%S}.json"
+            saved.write_text(json.dumps(labelled, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"Saved the {len(labelled)} label(s) on rows being taken off to {saved}.")
+        for task in TASKS:
+            keys = [item for t, item in gone if t == task]
+            for start in range(0, len(keys), 50):       # links are long: 50 keep the request well under its limit
+                client.from_("eval_items").delete().eq("task", task).in_("item", keys[start:start + 50]).execute()
+        print(f"Took off {len(gone)} row(s) of the earlier draw: "
+              + ", ".join(f"{t} {sum(1 for x, _ in gone if x == t)}" for t in TASKS) + ".")
     for start in range(0, len(rows), 200):
         client.from_("eval_items").upsert(rows[start:start + 200], on_conflict="task,item").execute()
     counts = {t: sum(1 for r in rows if r["task"] == t) for t in TASKS}
@@ -202,9 +245,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("step", choices=("publish", "pull", "results"))
     parser.add_argument("--folder", default="data/eval", help="where the sheets and their keys are")
     parser.add_argument("--no-fetch", action="store_true", help="publish with the articles' text already kept, fetching none")
+    parser.add_argument("--drop-labels", action="store_true",
+                        help="publish even when labels sit on rows the new draw drops: they are saved to a file, then taken off")
     args = parser.parse_args(argv)
     if args.step == "publish":
-        publish(args.folder, fetch=not args.no_fetch)
+        if publish(args.folder, fetch=not args.no_fetch, drop_labels=args.drop_labels) is None:
+            return 1
     elif args.step == "pull":
         pull(args.folder)
     else:

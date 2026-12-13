@@ -133,6 +133,9 @@ def test_the_labels_come_back_as_sheets_the_scorer_reads(folder, capsys):
     said = capsys.readouterr().out
     assert "labelled 2 of 2 rows; cannot tell:" in said
     assert "entities marked 2, names reported missing 2" in said
+    # Not worth a record counts as right for extraction, which is not asked to judge notability: 2 of 2
+    # names right, 2 of 4 found
+    assert "overall  P 1.00" in said and "R 0.50" in said and "not_worth 1" in said
     assert "split on proposal 8" in said            # both labellers' sheets were read
 
 
@@ -221,3 +224,89 @@ def test_the_online_page_carries_the_guide():
     blob = page.split("const EV_GUIDE = ", 1)[1].split(";\n", 1)[0]
     assert "</" not in blob
     assert json.loads(blob.replace("<\\/", "</"))["matching"]["title"] == "Matching"
+
+
+class FakeDb:
+    """eval_items and eval_labels in memory, with the calls publish makes; a label goes with its row, as the
+    foreign key's on delete cascade takes it."""
+
+    def __init__(self, items, labels):
+        self.tables, self.writes = {"eval_items": items, "eval_labels": labels}, []
+
+    def from_(self, name):
+        return FakeQuery(self, name)
+
+
+class FakeQuery:
+    def __init__(self, db, name):
+        self.db, self.name, self.where, self.write = db, name, [], None
+
+    def select(self, *_):
+        return self
+
+    def order(self, *_):
+        return self
+
+    def eq(self, column, value):
+        self.where.append((column, {value}))
+        return self
+
+    def in_(self, column, values):
+        self.where.append((column, set(values)))
+        return self
+
+    def delete(self):
+        self.write = ("delete", None)
+        return self
+
+    def upsert(self, rows, on_conflict=""):
+        self.write = ("upsert", rows)
+        return self
+
+    def execute(self):
+        rows = self.db.tables[self.name]
+        hit = lambda r: all(r[c] in vs for c, vs in self.where)
+        if self.write is None:
+            return SimpleNamespace(data=[dict(r) for r in rows if hit(r)])
+        kind, new = self.write
+        self.db.writes.append((self.name, kind))
+        if kind == "delete":
+            gone = {(r["task"], r["item"]) for r in rows if hit(r)}
+            self.db.tables[self.name] = [r for r in rows if not hit(r)]
+            self.db.tables["eval_labels"] = [r for r in self.db.tables["eval_labels"] if (r["task"], r["item"]) not in gone]
+        else:
+            keyed = {(r["task"], r["item"]): r for r in rows}
+            keyed.update({(r["task"], r["item"]): r for r in new})
+            self.db.tables[self.name] = list(keyed.values())
+        return SimpleNamespace(data=[])
+
+
+@pytest.fixture
+def page(monkeypatch):
+    """The page as an earlier draw left it: one row these sheets also hold, labelled, and one they do not."""
+    db = FakeDb(items=[{"task": "relevance", "item": ST + "a", "ord": 1}, {"task": "relevance", "item": ST + "old", "ord": 2}],
+                labels=[{"task": "relevance", "item": ST + "a", "labeller": "aaaa1111-0000", "label": {"relevant": True}}])
+    monkeypatch.setattr("src.shared.supabase_client.get_client", lambda: db)
+    monkeypatch.setattr("src.shared.pagination.fetch_all", lambda build, order="id": build().execute().data)
+    return db
+
+
+def test_a_new_draw_takes_the_old_ones_rows_off_the_page_and_keeps_labels_on_rows_it_still_holds(folder, page):
+    assert online.publish(folder, fetch=False) == {"relevance": 2, "matching": 2, "extraction": 2}
+    on = {(r["task"], r["item"]) for r in page.tables["eval_items"]}
+    assert (("relevance", ST + "old") not in on) and len(on) == 6
+    assert [r["item"] for r in page.tables["eval_labels"]] == [ST + "a"]
+    assert not list(folder.glob("dropped-labels-*.json"))
+
+
+def test_labels_on_rows_a_new_draw_drops_stop_it_until_told_and_are_saved_first(folder, page):
+    page.tables["eval_labels"].append({"task": "relevance", "item": ST + "old", "labeller": "aaaa1111-0000", "label": {"relevant": False}})
+    assert online.publish(folder, fetch=False) is None
+    assert page.writes == [] and len(page.tables["eval_items"]) == 2 and len(page.tables["eval_labels"]) == 2
+
+    assert online.publish(folder, fetch=False, drop_labels=True)
+    saved = list(folder.glob("dropped-labels-*.json"))
+    assert len(saved) == 1 and [r["item"] for r in json.loads(saved[0].read_text(encoding="utf-8"))] == [ST + "old"]
+    assert [r["item"] for r in page.tables["eval_labels"]] == [ST + "a"]
+    assert ("relevance", ST + "old") not in {(r["task"], r["item"]) for r in page.tables["eval_items"]}
+    assert page.writes[0] == ("eval_items", "delete")      # taken off before the new rows go up

@@ -89,10 +89,12 @@ its year. The draw writes all of this down, with the random seed, in
 
 For each step: precision, recall and F1, each with its 95% range, by
 language. Matching also by Latin and Chinese names, with the share marked
-Can't tell. Extraction also with the wrong details per field.
+Can't tell. Extraction also with the wrong details per field, and the
+share marked Not worth a record, which counts as right: extraction is not
+asked to judge that.
 
 How sure, in each language: about ±5.5 points on relevance precision, ±7
-on matching precision, ±8 to 9 on extraction. Both languages together:
+on matching precision, ±6 to 9 on extraction (English to Chinese). Both languages together:
 about ±4, ±5 and ±6. Recall rests on rare misses, so its range is wider
 (about ±8 on relevance in each language, ±7 together). Drawn 2,000 times
 from made-up populations with known answers, each score was within 0.3
@@ -208,12 +210,17 @@ of 100; it ran on M of P nights.*
 
 ```bash
 python -m src.eval sheets                       # draw the three sheets (fetches the extraction pages, 10 s apart, about 20 minutes)
-python -m src.eval online publish --no-fetch    # put them on the Evaluation page
+python -m src.eval online publish --no-fetch    # put them on the Evaluation page, in place of any earlier draw
 python -m src.export --mark-evaluator EMAIL     # let someone label (they sign out and in again)
 python -m src.eval online pull                  # the labels back
 python -m src.eval online results               # score them, and show the report on the page
 python -m src.eval check                        # the scoring tried on made-up data with known answers
 ```
+
+Publishing a new draw takes the earlier draw's rows off the page, so the two
+never mix. If anyone has labelled a row being taken off, it stops and
+changes nothing; `--drop-labels` saves those labels to a file in
+`data/eval/` and goes ahead.
 
 Before the first publish, `sql/19_evaluation.sql` is run in Supabase. The
 sizes and the maths are in `src/eval/plan.py`, the drawing in
@@ -269,19 +276,66 @@ times in 100: `margin = 1.96 × √(p × (1 − p) ÷ n)`, where *p* is the shar
 
 - 200 headlines the AI kept in one language, 80% right: ±5.5 points
 - 75 pairs it matched with names in one script, 90% right: ±6.8 points
-- 50 articles in one language: about ±8 points, since the names in one
-  article are right or wrong together
+- 50 articles in one language: about ±6 points in English and ±9 in
+  Chinese, since the names in one article are right or wrong together
 
 Both languages together are surer: about ±4, ±5 and ±6.
+
+How many items there are does not come into it: 200 rows give ±5.5
+whether there are 3,000 headlines or 300,000.
+
+### Why these sizes
+
+Run the formula backwards: `rows = 1.96² × p × (1 − p) ÷ margin²`. To be
+within 5 points of a share near 80%, it takes about 250 rows; within 3
+points, about 680. The margin shrinks with the square root of the rows, so
+halving it takes four times the rows. Whatever the AI scores, 200 rows are
+never worse than ±7: the worst case is a share of 50%.
+
+The sizes put most margins near ±5 for about 11 hours of labelling in all.
+Halving every margin would take about 44.
+
+### Which rows are drawn
+
+- **At random.** A computer draws the rows, from a seed written down
+  before anyone labels; nobody picks one. The margins hold only because
+  every item had a known chance of being drawn.
+- **Every year in proportion.** Each group's rows are shared between the
+  years by their sizes, so a draw cannot land mostly in one year by luck.
+- **Relevance in three groups, by what the AI said.** Precision needs only
+  the headlines it kept. Recall rests on the ones it wrongly dropped, which
+  are rare and hide among the dropped, more of them where a TTE name
+  appears. So the dropped headlines are split by whether they name a TTE
+  record, and get 500 of each language's 700 rows: 99 parts in 100 of
+  recall's uncertainty comes from them.
+- **The split of those 500.** If 3 in 100 dropped headlines that name a
+  record are misses, and 1 in 200 of the rest, the best split (Neyman's:
+  rows in proportion to a group's size times its spread) is about 275 and
+  225. The 200 and 300 used give recall ±8.8 points in English, against
+  ±8.4 for the best.
+- **Equal numbers per language, not in proportion.** Chinese is about a
+  quarter of what the AI handles. Drawn in proportion, the same rows would
+  give Chinese ±8.5 points on relevance precision instead of ±6, ±12 on
+  recall instead of ±8, and ±12 on matching instead of ±8. The combined
+  score hardly pays for it: ±4.4 instead of ±4.0.
+- **Matching: as many no's as yes's.** The pairs the AI turned down are
+  few (about 160 with Chinese names), so 75 of them is nearly half the
+  group. Only the rest is unknown, so the range is about a quarter
+  narrower.
+- **Extraction: whole articles.** About 195 names in 50 articles count like
+  about 123 separate ones, if the names in an article go together a fifth
+  of the way: ±6 rather than ±5.
 
 ### Why some rows count for more
 
 The AI kept 1 headline in 10. Extra rows are drawn from those it dropped,
 so its rare misses turn up. Each row then stands for the headlines like it:
-a kept one for fewer, a dropped one for several hundred. Chinese has fewer
-headlines but as many rows, so each of its rows stands for fewer. Scores add rows up by what they stand for, so neither the
-extra rows nor the extra Chinese ones tilt the result. Matching and
-extraction do the same.
+a group of *N* headlines drawn *n* times gives each row a weight of *N* ÷
+*n*, so a kept one stands for fewer, a dropped one for several hundred.
+Chinese has fewer headlines but as many rows, so each of its rows stands
+for fewer. Scores add rows up by what they stand for, so neither the extra
+rows nor the extra Chinese ones tilt the result. Matching and extraction
+do the same.
 
 ### Recall
 
@@ -290,6 +344,10 @@ misses, which are rare. Each group's range is worked out on its own, by
 Jeffreys' method, which stays honest even when a group shows no misses at
 all; the groups are then added up by size. Where a group is small enough
 that a good part of it is drawn, its range allows for that.
+
+No misses in 300 rows does not mean none. Jeffreys' range,
+`Beta(misses + ½, rows − misses + ½)`, then runs up to 0.83%: as many as
+1,170 of 140,000 headlines. The formula at the top would say ±0.
 
 ### Extraction
 
@@ -301,7 +359,14 @@ articles at a time, corrected for the few articles that miss many names
 
 On the shared rows: `kappa = (agreement seen − agreement by chance) ÷
 (1 − agreement by chance)`. 1 is perfect; 0 is no better than chance.
-Below 0.6, the rules are tightened and those rows labelled again.
+Below 0.6, the rules are tightened and those rows labelled again. The 0.6
+line is the usual one between moderate and substantial agreement (Landis
+and Koch, 1977).
+
+On 50 rows, kappa is itself unsure, by about ±0.2. Two labellers who agree
+well enough for a true 0.67 come out below 0.6 about one time in four, by
+chance alone. So below 0.6 means: read the split rows together and tighten
+the rules, not that the labels are bad.
 
 ### How we checked it
 
@@ -310,8 +375,23 @@ sheet from them 2,000 times exactly as here, and scored every draw.
 
 - On average, each score was within 0.3 points of the true value.
 - The 95% ranges held the true value 94 to 96 times in 100.
+- The ranges were, in points: relevance precision ±5 in English, ±6 in
+  Chinese, ±4 together, and recall ±8 each, ±7 together; matching
+  precision ±6 for Latin names, ±8 for Chinese, ±5 together, and recall
+  ±2; extraction ±6 for precision and ±5 for recall, together.
 
 The check runs with the tests on every change (`python -m src.eval check`).
+
+### What rests on guesses
+
+The made-up populations are the size of ours, but their rates are
+guesses, chosen to be hard rather than flattering: how often the AI misses
+(3 in 100 dropped headlines that name a record, 1 in 200 of the rest), how
+often it is right (80 in 100 kept English headlines, 75 Chinese), and
+Chinese's share (about a quarter). The sizes were judged on those guesses.
+Once the sheets are labelled, every range is worked out from the real
+counts, so a wrong guess makes a range wider or narrower than planned, not
+the score wrong.
 
 ### What it cannot tell you
 
@@ -328,37 +408,53 @@ The check runs with the tests on every change (`python -m src.eval check`).
 
 Written from `prompts/relevance.txt` (version 0ad40ab9).
 
-**Relevant** if the headline or summary reports a real change to a named
-Singapore person, organisation, building, place, event, programme or law:
+**Relevant** if the headline or summary makes it likely the article
+reports a real change to a named Singapore person, organisation, building,
+place, event, programme or law:
 
-- someone died, was appointed or left a post (announced counts), retired,
-  married, or received a named award
-- an organisation was set up, merged, closed, renamed or moved
-- a building opened, closed, was demolished, renamed or given heritage status
-- an event was cancelled, postponed or moved; a programme began or ended;
-  a law was passed or changed
+- someone died, was appointed or left a post (announced counts, even if it
+  starts later), retired, married, or received a named award or honour
+- an organisation was set up, merged, closed, renamed, moved, or received a
+  formal award
+- a building opened, closed, was demolished, renamed, given heritage status
+  or changed hands: done or about to happen, not a plan years away
+- a place was renamed or removed
+- an event was cancelled, postponed, renamed or moved
+- a programme began or ended; a law was passed, amended or repealed
 
-**Not relevant:** opinion pieces, people only quoted or mentioned,
-reactions, court cases, routine updates, pop-ups, foreign brands, and plans
-not yet in effect.
+**Not relevant:** opinion and analysis; people only quoted or mentioned;
+pop-ups and one-off events; reactions to an announcement; routine updates;
+court cases and lawsuits; foreign brands with Singapore outlets, foreign
+companies with Singapore branches; plans not yet in effect, except the
+appointments above.
 
 ## Extraction {#extraction}
 
 Written from `prompts/extraction.txt` (version b44367f8), `prompts/tte/fields_brief.txt` (version 47aa50f1) and `prompts/tte/notability.txt` (version 5ee3450f).
 
-For each name the AI found:
+The AI takes a Singapore person, organisation, building, place, event,
+government programme or law only when the article tells something new about
+it that a TTE record would hold; an award, only when the award itself changed.
+It leaves out names given as background and people only quoted, and is not asked whether a name is notable. Each name it
+found is highlighted where the article spells it the same way.
 
-- **OK:** a named Singapore entity the article says something new about.
-- **Wrong:** not in the article, not Singaporean, only mentioned or quoted,
-  or not a real name ("the ministry").
-- **Not worth a record:** real and new, but too minor for TTE.
+- **OK:** that kind of name. A person named to a post that starts later
+  counts, and so does the one leaving it.
+- **Wrong:** not in the article, not Singaporean, not one of those kinds, not
+  a real name ("the ministry"), or nothing new about it.
+- **Not worth a record:** right, but too minor for TTE. It does not count
+  against the AI.
 
-For an OK name, tap any detail that is wrong: not in the article, in the
-wrong field (a post like "CEO" as Occupation), a wrong date, or not in
-English.
+For an OK name, tap any wrong detail: not in the article; a post ("CEO") as
+Occupation; a date not counted from the day the article came out, or a start
+or end date for something other than the entity beginning or ending; not in
+English, except a name inside a detail, which keeps the article's form with
+the English in brackets.
 
-Then select anyone it missed in the article and add them, or press
-**Nothing missed**.
+Then add anyone it missed, one you would have marked OK or Not worth a
+record, or press **Nothing missed**. Not a miss: a background name, someone
+only quoted, a shorter form of a highlighted name ("Mr Chng"), or someone
+the article does not name.
 
 ## Matching {#matching}
 

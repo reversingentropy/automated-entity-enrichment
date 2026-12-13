@@ -2818,7 +2818,7 @@ function evScreen() {
       <div class="ev3">${EV_VERDICTS.map(([v, t]) => `<button class="${v}${g.verdict === v ? " on" : ""}" data-act="ev-verdict" data-i="${i}" data-v="${v}">${t}</button>`).join("")}</div>
       ${g.verdict === "ok" && n.fields.length ? `<p class="hint">Tap any detail that is wrong.</p><div class="evchips">${n.fields.map(([k, v], j) => `<button class="evchip${g.wrong_fields.includes(k || gist(v, 40)) ? " bad" : ""}" data-act="ev-field" data-i="${i}" data-j="${j}" title="${esc(v)}">${k ? `<b>${esc(k)}</b>` : ""}${esc(gist(v, 120))}</button>`).join("")}</div>` : ""}</div>`;
   }).join("");
-  const missed = `<div class="evname"><div><b>Did it miss anyone?</b></div><p class="hint">Anyone in the article who has, or should have, a TTE record and is not highlighted.</p>
+  const missed = `<div class="evname"><div><b>Did it miss anyone?</b></div><p class="hint">Anyone you would have marked OK or Not worth a record. Not a background name, someone only quoted, a shorter form of a highlighted name, or someone the article does not name.</p>
     ${b.text && L.missed.length ? `<div class="evchips">${L.missed.map((m, k) => `<button class="evchip miss" data-act="ev-unmiss" data-i="${k}" title="Take it off">${esc(m)} &#10005;</button>`).join("")}</div>` : ""}
     ${b.text ? `<div class="ev3"><button id="evadd" data-act="ev-addmiss" ${EV.sel ? "" : "disabled"}>${EV.sel ? `Add &ldquo;${esc(gist(EV.sel, 40))}&rdquo; as missed` : "Select a name in the article to add it"}</button></div>`
       : `<textarea id="evmisstxt" rows="3" placeholder="The article's text could not be fetched: open it, and write each name it missed on its own line">${esc(L.missed.join("\n"))}</textarea>`}

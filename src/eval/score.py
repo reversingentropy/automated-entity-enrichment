@@ -215,7 +215,9 @@ def extraction(folder: Path, key_dir: Path) -> None:
             v = (getattr(row, "verdict", "") or "").strip().lower()
             if ent and v and (art, ent) not in verdicts:
                 verdicts[(art, ent)] = v
-                a["ok" if v == "ok" else "bad"] += 1
+                # Not worth a record is right for extraction: its prompt takes every Singapore name with a new
+                # fact and leaves notability to resolution. The verdicts line below counts it on its own.
+                a["ok" if v in ("ok", "not_worth") else "bad"] += 1
                 for f in (getattr(row, "field_errors", "") or "").replace(";", ",").split(","):
                     if f.strip():
                         fielderr[f.strip()] += 1
