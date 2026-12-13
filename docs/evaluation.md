@@ -269,139 +269,88 @@ person each.
 
 ## The maths, and how we checked it {#maths}
 
-### How sure a score is
+### Range on a score
 
-A share counted on *n* random rows is within this margin of the truth 95
-times in 100: `margin = 1.96 × √(p × (1 − p) ÷ n)`, where *p* is the share.
+`m = 1.96 × √(p × (1 − p) ÷ n)`
 
-- 200 headlines the AI kept in one language, 80% right: ±5.5 points
-- 75 pairs it matched with names in one script, 90% right: ±6.8 points
-- 50 articles in one language: about ±6 points in English and ±9 in
-  Chinese, since the names in one article are right or wrong together
+- **n:** rows checked. **p:** share right (160 of 200 = 0.8). **m:** the
+  give-or-take.
+- **√(p × (1 − p) ÷ n):** how far a random sample's score typically lands
+  from the true one.
+- **1.96:** sample scores spread in a bell curve; 95% land within 1.96 of
+  those steps. So the range holds the truth 95 times in 100.
+- 200 rows at 0.8: ±5.5 points.
 
-Both languages together are surer: about ±4, ±5 and ±6.
+### Sizes
 
-How many items there are does not come into it: 200 rows give ±5.5
-whether there are 3,000 headlines or 300,000.
+`n = 1.96² × p × (1 − p) ÷ m²`
 
-### Why these sizes
+- ±5 at p = 0.8 needs about 250 rows. Four times the rows halves m.
+- The sheets give about ±5 per language for about 11 hours of labelling.
 
-Run the formula backwards: `rows = 1.96² × p × (1 − p) ÷ margin²`. To be
-within 5 points of a share near 80%, it takes about 250 rows; within 3
-points, about 680. The margin shrinks with the square root of the rows, so
-halving it takes four times the rows. Whatever the AI scores, 200 rows are
-never worse than ±7: the worst case is a share of 50%.
+### Which rows
 
-The sizes put most margins near ±5 for about 11 hours of labelling in all.
-Halving every margin would take about 44.
+- **Random,** from a seed recorded before labelling. The formulas need it.
+- **Each year in proportion** to its size.
+- **Equal rows per language,** so each gets its own score. In proportion,
+  Chinese would be ±8.5 instead of ±6 (relevance precision) and ±12
+  instead of ±8 (recall). Both together: ±4.4 instead of ±4.0.
+- **Relevance:** 200 kept, 200 dropped that name a TTE record, 300 other
+  dropped. Recall needs misses, and misses are rare.
+- **Matching:** 75 yes and 75 no per script.
 
-### Which rows are drawn
+### Weights
 
-- **At random.** A computer draws the rows, from a seed written down
-  before anyone labels; nobody picks one. The margins hold only because
-  every item had a known chance of being drawn.
-- **Every year in proportion.** Each group's rows are shared between the
-  years by their sizes, so a draw cannot land mostly in one year by luck.
-- **Relevance in three groups, by what the AI said.** Precision needs only
-  the headlines it kept. Recall rests on the ones it wrongly dropped, which
-  are rare and hide among the dropped, more of them where a TTE name
-  appears. So the dropped headlines are split by whether they name a TTE
-  record, and get 500 of each language's 700 rows: 99 parts in 100 of
-  recall's uncertainty comes from them.
-- **The split of those 500.** If 3 in 100 dropped headlines that name a
-  record are misses, and 1 in 200 of the rest, the best split (Neyman's:
-  rows in proportion to a group's size times its spread) is about 275 and
-  225. The 200 and 300 used give recall ±8.8 points in English, against
-  ±8.4 for the best.
-- **Equal numbers per language, not in proportion.** Chinese is about a
-  quarter of what the AI handles. Drawn in proportion, the same rows would
-  give Chinese ±8.5 points on relevance precision instead of ±6, ±12 on
-  recall instead of ±8, and ±12 on matching instead of ±8. The combined
-  score hardly pays for it: ±4.4 instead of ±4.0.
-- **Matching: as many no's as yes's.** The pairs the AI turned down are
-  few (about 160 with Chinese names), so 75 of them is nearly half the
-  group. Only the rest is unknown, so the range is about a quarter
-  narrower.
-- **Extraction: whole articles.** About 195 names in 50 articles count like
-  about 123 separate ones, if the names in an article go together a fifth
-  of the way: ±6 rather than ±5.
+`weight = N ÷ n`
 
-### Why some rows count for more
-
-The AI kept 1 headline in 10. Extra rows are drawn from those it dropped,
-so its rare misses turn up. Each row then stands for the headlines like it:
-a group of *N* headlines drawn *n* times gives each row a weight of *N* ÷
-*n*, so a kept one stands for fewer, a dropped one for several hundred.
-Chinese has fewer headlines but as many rows, so each of its rows stands
-for fewer. Scores add rows up by what they stand for, so neither the extra
-rows nor the extra Chinese ones tilt the result. Matching and extraction
-do the same.
+- **N:** items in the group. **n:** rows drawn from it.
+- Why: dropped headlines and Chinese get more rows than their share; each
+  row counts for the items it stands for, so the score is not tilted.
 
 ### Recall
 
-Recall is the share of the real yeses the AI caught, so it rests on the
-misses, which are rare. Each group's range is worked out on its own, by
-Jeffreys' method, which stays honest even when a group shows no misses at
-all; the groups are then added up by size. Where a group is small enough
-that a good part of it is drawn, its range allows for that.
+`range = Beta(misses + ½, rows − misses + ½)` (Jeffreys)
 
-No misses in 300 rows does not mean none. Jeffreys' range,
-`Beta(misses + ½, rows − misses + ½)`, then runs up to 0.83%: as many as
-1,170 of 140,000 headlines. The formula at the top would say ±0.
+- Why: misses are rare. On 0 misses in 300 rows the first formula says
+  ±0; Jeffreys says 0 to 0.83%.
+- Each group's range is found on its own, then combined by group size.
 
 ### Extraction
 
-Its range comes from redrawing the 100 articles 2,000 times, whole
-articles at a time, corrected for the few articles that miss many names
-(Efron's BCa).
+`n_eff = names ÷ (1 + (k − 1) × ρ)`
+
+- **k:** names per article (about 3.9). **ρ:** how much one article's
+  names are right or wrong together (0.2 assumed).
+- Why: 195 names in 50 articles count like about 123, so ±6 not ±5.
+- The range: redraw the 100 articles 2,000 times, score each, take the
+  middle 95% (bootstrap, BCa corrected).
 
 ### Agreement
 
-On the shared rows: `kappa = (agreement seen − agreement by chance) ÷
-(1 − agreement by chance)`. 1 is perfect; 0 is no better than chance.
-Below 0.6, the rules are tightened and those rows labelled again. The 0.6
-line is the usual one between moderate and substantial agreement (Landis
-and Koch, 1977).
+`kappa = (a − c) ÷ (1 − c)`, with `c = y₁ × y₂ + (1 − y₁) × (1 − y₂)`
 
-On 50 rows, kappa is itself unsure, by about ±0.2. Two labellers who agree
-well enough for a true 0.67 come out below 0.6 about one time in four, by
-chance alone. So below 0.6 means: read the split rows together and tighten
-the rules, not that the labels are bad.
+- **a:** share of shared rows two labellers agree on. **c:** share they
+  would agree on by chance. **y₁, y₂:** each one's share of yes.
+- Why: most rows are no, so raw agreement is high even by chance.
+- 1 = perfect, 0 = chance. Below 0.6 (Landis and Koch, 1977): tighten the
+  rules and relabel. On 50 rows, kappa is itself ±0.2.
 
 ### How we checked it
 
-We made up populations the size of ours, with known answers, drew each
-sheet from them 2,000 times exactly as here, and scored every draw.
+Made-up populations the size of ours, with known answers; each sheet drawn
+and scored 2,000 times. Scores were within 0.3 points of the truth on
+average; the ranges held the true value 94 to 96 times in 100. Runs with
+the tests (`python -m src.eval check`).
 
-- On average, each score was within 0.3 points of the true value.
-- The 95% ranges held the true value 94 to 96 times in 100.
-- The ranges were, in points: relevance precision ±5 in English, ±6 in
-  Chinese, ±4 together, and recall ±8 each, ±7 together; matching
-  precision ±6 for Latin names, ±8 for Chinese, ±5 together, and recall
-  ±2; extraction ±6 for precision and ±5 for recall, together.
-
-The check runs with the tests on every change (`python -m src.eval check`).
-
-### What rests on guesses
-
-The made-up populations are the size of ours, but their rates are
-guesses, chosen to be hard rather than flattering: how often the AI misses
-(3 in 100 dropped headlines that name a record, 1 in 200 of the rest), how
-often it is right (80 in 100 kept English headlines, 75 Chinese), and
-Chinese's share (about a quarter). The sizes were judged on those guesses.
-Once the sheets are labelled, every range is worked out from the real
-counts, so a wrong guess makes a range wider or narrower than planned, not
-the score wrong.
+The miss and error rates in them are guesses. The real ranges come from
+the real counts, so a wrong guess changes a range's width, not the score.
 
 ### What it cannot tell you
 
-- Nearly every row comes from the archive's one-off run, not the nightly
-  pipeline, which adds about 1 in 100; scoring the nightly pipeline means
-  running it on these same rows, with no new labelling.
-- Articles where the AI found no names are not on the extraction sheet, so
-  extraction recall may read a little high.
-- An old article whose page no longer loads is passed over for the next
-  one from the same year.
+- Nearly every row is from the archive's one-off run, not the nightly
+  pipeline.
+- Articles where the AI found no names are not drawn, so extraction recall
+  may read a little high.
 - Which prompt made each older answer was not recorded.
 
 ## Relevance {#relevance}
