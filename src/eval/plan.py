@@ -197,20 +197,19 @@ def _bca(point: float, spread: np.ndarray, jack: np.ndarray) -> tuple[float, flo
     return float(lo), float(hi)
 
 
-# The made-up world check() runs in: groups the size of ours (data/eval/0-sampling.md, 2026-10-22), and
-# rates chosen to be hard rather than flattering: misses rare and commoner in some years than others, and
-# in extraction whole articles that go well or badly together. Each group: (items, share a labeller says yes).
-# The draw of 2026-10-22 did not split relevance or matching by language, so the split between English and
-# Chinese below is a guess (Chinese about a quarter, as in extraction) until the sheets are drawn again.
+# The made-up world check() runs in: groups the size of ours, as counted on 2026-12-13 with the rules
+# sheets.py draws by, and rates chosen to be hard rather than flattering: misses rare and commoner in some
+# years than others, and in extraction whole articles that go well or badly together. The rates are guesses
+# until the sheets are labelled. Each group: (items, share a labeller says yes); extraction's also has the
+# names per article beyond the first (English 40,655 names in 9,902 articles, Chinese 8,653 in 2,934).
 WORLD = {
-    "relevance": {"en": {"kept": (21_000, 0.80), "named": (70_000, 0.03), "other": (140_000, 0.005)},
-                  "zh": {"kept": (7_000, 0.75), "named": (20_000, 0.03), "other": (37_000, 0.008)}},
-    "matching": {"latin": {"matched": (2_200, 0.90), "rejected": (480, 0.10)},
-                 "chinese": {"matched": (630, 0.85), "rejected": (160, 0.15)}},
-    "extraction": {"zh": (2_875, 0.70), "en": (9_818, 0.85)},     # articles; share of their names right
+    "relevance": {"en": {"kept": (15_641, 0.80), "named": (81_671, 0.03), "other": (108_912, 0.005)},
+                  "zh": {"kept": (12_300, 0.75), "named": (31_374, 0.03), "other": (45_371, 0.008)}},
+    "matching": {"latin": {"matched": (2_204, 0.90), "rejected": (533, 0.10)},
+                 "chinese": {"matched": (744, 0.85), "rejected": (250, 0.15)}},
+    "extraction": {"zh": (2_934, 0.70, 1.95), "en": (9_902, 0.85, 3.11)},
 }
 YEARS = 12
-NAMES = 2.9         # names per article beyond the first, as the archive has them (49,004 in 12,696 articles)
 MISSED = 0.6        # names missed per article, on average
 
 
@@ -237,11 +236,11 @@ def _draw(rng, sizes: np.ndarray, yes: np.ndarray, n: int) -> tuple[int, int]:
     return sum(got.values()), int(sum(rng.hypergeometric(yes[y], sizes[y] - yes[y], k) for y, k in got.items() if k))
 
 
-def _articles(rng, total: int, rate: float) -> dict[str, np.ndarray]:
+def _articles(rng, total: int, rate: float, more: float) -> dict[str, np.ndarray]:
     """A group of made-up articles: its year, its names, how many are right, and how many it missed."""
     sizes = _years(rng, total)
     year = np.repeat(np.arange(YEARS), sizes)
-    names = 1 + rng.poisson(NAMES, len(year))
+    names = 1 + rng.poisson(more, len(year))
     mean = np.clip(_year_rates(rng, rate)[year], 0.02, 0.98)
     right = rng.binomial(names, rng.beta(mean * 4, (1 - mean) * 4))
     missed = rng.poisson(rng.gamma(1.0, MISSED, len(year)))

@@ -26,6 +26,11 @@ Or labelled on the desk's Evaluation page (src/eval/online.py):
   python -m src.eval online publish              # the sheets' rows to the page
   python -m src.eval online pull                 # the labels back as returned sheets
   python -m src.eval online results              # scored, and the report on the page
+
+Malay and Tamil, whose archive has no answers yet, put through the pipeline's Gemini steps first (src/eval/sea.py):
+
+  python -m src.eval sea draw                    # the sample
+  python -m src.eval sea run --requests 10       # its answers, a few requests at a time
 """
 
 import argparse
@@ -113,6 +118,9 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] == "online":
         from src.eval.online import main as online
         return online(argv[1:])
+    if argv and argv[0] == "sea":
+        from src.eval.sea import main as sea
+        return sea(argv[1:])
     if argv and argv[0] == "score":
         from src.eval.score import report
         rest = argv[1:]

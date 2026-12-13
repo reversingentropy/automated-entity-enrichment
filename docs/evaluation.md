@@ -18,38 +18,75 @@ is not measured; the reason is under **Not measured**.
 
 The AI does three things, and each gets a sheet:
 
-- **Relevance:** 1,400 headlines, 700 in each language. Is each one worth a
-  look for TTE? Yes or No, from the headline and summary alone, as the AI
-  judges it.
-- **Extraction:** 100 articles. For each name the AI found: OK, Wrong, or
-  Not worth a record; any wrong detail tapped; and any name it missed added.
-- **Matching:** 300 pairs, 150 with Latin names and 150 with Chinese. Is
-  the one in the news the same as the TTE record? Same, Different, or
-  Can't tell.
+- **Relevance:** about 2,800 headlines, about 700 in each language. Is
+  each one worth a look for TTE? Yes or No, from the headline and summary
+  alone, as the AI judges it.
+- **Extraction:** 300 articles: 50 English, 50 Chinese, 100 Malay, 100
+  Tamil. For each name the AI found: OK, Wrong, or Not worth a record; any
+  wrong detail tapped; and any name it missed added.
+- **Matching:** about 570 pairs. Is the one in the news the same as the TTE
+  record? Same, Different, or Can't tell.
+
+Matching is two steps. A name search (trigrams) offers up to five TTE
+records whose names are close enough, and the model picks one of them, or
+none. The sheet scores the pick.
+
+### Start to finish
+
+**1. What there is, and what is drawn from it.** Every item the AI has
+answered, 2015 to now, sits in one group. Each group is drawn at random,
+from a seed written down first, each year given rows in proportion to its
+size. Counted on 13 December 2026 (Malay and Tamil: answered by Gemini from
+a random 4,000 and 5,500 of their archive; see **Malay and Tamil**, below):
+
+| Sheet | Group | English | Chinese | Malay | Tamil |
+|---|---|---:|---:|---:|---:|
+| Relevance | the AI kept it | 200 of 15,641 | 200 of 12,300 | all, about 190 | all, about 210 |
+| | dropped, names a TTE record | 200 of 81,671 | 200 of 31,374 | | |
+| | dropped, names none | 300 of 108,912 | 300 of 45,371 | | |
+| | dropped, not split | | | 500 of about 3,800 | 500 of about 5,300 |
+| Extraction | articles it found names in | 50 of 9,902 | 50 of 2,934 | 100 of about 190 | 100 of about 210 |
+| Matching | pairs it matched | 75 of 2,204 | 75 of 744 | all, about 60 | all, about 60 |
+| | pairs it turned down | 75 of 533 | 75 of 250 | all, about 70 | all, about 80 |
+
+Matching's English and Chinese columns are by the name's script: Latin
+names, Chinese names.
+
+**2. Labelled.** Librarians mark every drawn row by the rules on the
+Evaluation page, never seeing the AI's answer for relevance or matching.
+Everyone marks the same first rows (50 headlines, 50 pairs, 20 articles);
+the rest are dealt out, one person each.
+
+**3. Agreement first.** On those shared rows, kappa: how often two people
+agree, once agreement by chance is taken out. At 0.6 or more, the labels
+are used. Below, that sheet's rules are tightened and the shared rows
+labelled again.
+
+**4. Counted.** Per language and sheet, two figures. Precision: of the rows
+the AI said yes to, the share the labellers also said yes to. Recall: of
+everything really a yes, the share the AI caught. Each row counts for the
+items it stands for, its group's size divided by the rows drawn from it.
+For example, in English: 164 of the 200 kept headlines marked relevant is
+precision 82%. Recall then needs the misses: say 6 of the 200 dropped rows
+naming a record, each standing for 408 headlines (81,671 ÷ 200), and 1 of
+the 300 others, standing for 363. That is about 2,813 missed in all,
+against about 12,826 caught (82% of 15,641): recall 82%.
+
+**5. Given a range.** Each figure gets its 95% range, the span the figure
+for everything falls in 95 times in 100: for the example, precision 77–87%
+and recall about 72–92%. How each range is worked out is in **The maths,
+and how we checked it**, below.
+
+**6. Said in one statement**, with the figures per language under it
+(**What comes out**, below).
 
 ### How the rows are drawn
 
-From everything the AI has handled, 2015 to now, in English and Chinese.
-Every item sits in one group, and each group is drawn at random, each year
-given rows in proportion to its size. Nothing is chosen by hand. Each
-language (for matching, each script of the name) is drawn on its own, the
-same number of rows each, so Chinese can be scored as surely as English.
-
-| Sheet | Group, in each language | Drawn in each |
-|---|---|---:|
-| Relevance | the AI kept it | 200 |
-| | the AI dropped it, and it names a TTE record | 200 |
-| | the AI dropped it, and it names none | 300 |
-| Matching | the AI matched it | 75 |
-| | the AI turned down the best record it was shown | 75 |
-| Extraction | articles the AI found names in | 50 |
-
-How many items each group holds, and so what each row stands for, is
-counted at the draw and written in `data/eval/0-sampling.md`. The draw of
-22 October 2026, before the split by language, counted 27,941 kept
-headlines, 91,182 dropped ones naming a TTE record and 176,146 others;
-2,831 matched pairs and 643 turned down; 9,818 English and 2,875 Chinese
-articles with names.
+Nothing is chosen by hand. Each language (for matching, each script of the
+name) is drawn on its own, the same number of rows each, so each can be
+scored as surely as the others: how sure a score is depends on the rows
+drawn, not on how many items there are. How many items each group holds is
+counted again at the draw and written in `data/eval/0-sampling.md`.
 
 The AI's misses are rare and hide where a TTE name appears, so dropped
 headlines naming a TTE record are drawn harder. "Names" is mechanical: the
@@ -93,18 +130,102 @@ Can't tell. Extraction also with the wrong details per field, and the
 share marked Not worth a record, which counts as right: extraction is not
 asked to judge that.
 
-How sure, in each language: about ±5.5 points on relevance precision, ±7
-on matching precision, ±6 to 9 on extraction (English to Chinese). Both languages together:
-about ±4, ±5 and ±6. Recall rests on rare misses, so its range is wider
-(about ±8 on relevance in each language, ±7 together). Drawn 2,000 times
-from made-up populations with known answers, each score was within 0.3
-points of the truth on average, and its range held the truth 94 to 96
-times in 100 (`python -m src.eval check`, run with the tests on every
-push). The split between the languages in those populations is a guess
-until the next draw counts it.
+Each step gets two figures, because one alone misleads: **precision**, how
+often the AI was right when it said yes, and **recall**, how much of what
+was really a yes it caught. The result can then be said in one statement
+(the figures here are made up):
+
+> We checked the AI against librarians on a random sample of its answers
+> from 2015 to 2026, in English, Chinese, Malay and Tamil: 2,800
+> headlines, 300 articles (N names) and 570 name–record pairs. Each figure
+> has a 95% confidence interval: the range the figure for everything the
+> AI handled falls in, 95 times in 100.
+>
+> - Relevance: of the headlines it flagged, 80% were worth a look
+>   (76–84%); of those worth a look, it flagged 85% (78–92%).
+> - Extraction: of the names it pulled out, 80% were right (74–86%); it
+>   found 85% of the names it should have (80–90%).
+> - Matching: when it matched a name to a TTE record, it was right 90% of
+>   the time (85–95%); of the right matches among the records the search
+>   offered, it made 95% (93–97%).
+>
+> Labellers agreed well on the rows they all marked (kappa 0.7).
+
+Under it, the same figures for each language, whose ranges are wider. And
+with it, three things, or it claims too much:
+
+- **Which AI.** For English and Chinese, nearly every answer is from the
+  archive's one-off run on the internal model: 98% of the extraction rows
+  and 82% of the matching rows. Malay and Tamil are all Gemini's. So the
+  statement is about the pipeline's AI, and only Malay and Tamil's
+  figures are Gemini's.
+- **Matching scores the pick, not the search.** A right record the search
+  never offered is a miss the sheet cannot see. The search was measured
+  once, over 146 names: it offered the right record for 80 in 100. Report
+  that on its own.
+- **Extraction recall may read a little high**, since articles where the AI
+  found no names are not drawn.
+
+How sure, in each language: about ±5 to 6 points on relevance precision,
+±6 to 8 on matching precision, ±6 to 9 on extraction (English to Chinese).
+Both languages together: about ±4, ±5 and ±6. Recall rests on rare misses,
+so its range is wider: on relevance ±10 in English, ±7 in Chinese, ±7
+together. Drawn 2,000 times from made-up populations with our real group
+sizes and known answers, each score was within 0.5 points of the truth on
+average, and its range held the truth 94 to 96 times in 100
+(`python -m src.eval check`, run with the tests on every push). The error
+rates in those populations are guesses until the sheets are labelled.
 
 Alongside, the Evaluation page shows, from the desk's own decisions, the
 share of suggested changes reviewers accepted, by field, language and week.
+
+### Malay and Tamil
+
+Berita Harian and Tamil Murasu joined the feed on 16 October 2026, so the
+AI has answered too few of them to sample: about 45 articles with names in
+each. Their archive, collected since, has never been through the AI. So a
+sample of it goes through the nightly pipeline's own Gemini steps first,
+written only to files (`python -m src.eval sea`), and is then labelled like
+the rest.
+
+| | Malay | Tamil |
+|---|---:|---:|
+| Headlines for relevance, of those collected | 4,000 of 44,304 | 5,500 of 17,757 |
+| Kept, expected | about 210 | about 210 |
+| Articles for extraction and matching | 100 | 100 |
+
+Why these sizes: on the live feed Gemini kept about 5 Malay headlines in
+100 and 4 Tamil, so these give about 210 kept each, for relevance precision
+within about ±6, as Chinese. Their articles carry fewer names, about 1.7
+each, so 100 articles give about 165 names (extraction within about ±6.5)
+and about 60 matched pairs (matching within about ±9).
+
+The cost: about 490 Gemini requests (95 relevance, 200 extraction, up to
+200 resolution), from the free daily allowance the nightly pipeline also
+uses, so a few at a time over two to three weeks. Then about 7 hours of
+labelling for each language, by someone who reads it.
+
+Not quite like for like. English and Chinese were answered by the
+archive's internal model, Malay and Tamil by Gemini. Their headline is the
+page's own, often reworded from the printed one the feed carries, and their
+summary the article's first sentence. And their archive has gaps: Tamil
+Murasu's pages before 2022 mostly no longer load, and Berita Harian's start
+in 2018.
+
+To run it: `python -m src.eval sea run --requests 10`, a few times a day,
+until `python -m src.eval sea status` says nothing is left. Best in the
+morning: Gemini's daily allowance resets at about 4 pm Singapore time
+(midnight in California) and the nightly run starts at midnight, so a
+morning run spends only what the night left over, and the next night
+starts afresh. A run that meets the daily cap stops and keeps every answer;
+the next one carries on. Each language's 100 articles are drawn only once
+all its headlines are answered. The answers stay in `data/eval/sea/` on
+this PC, outside git, so copy the folder somewhere now and then.
+
+The sample was drawn on 13 December 2026, and its first 1,000 Malay
+headlines answered the same day: Gemini kept 47. Once every answer is in,
+Malay and Tamil are added to the sheets (not built yet), and labelled with
+the rest.
 
 ### Time
 
@@ -115,13 +236,17 @@ labellers.
 
 ### What it cannot tell you
 
-- Nearly every row comes from the archive's one-off run, not the nightly
-  pipeline, which adds about 1 in 100; scoring the nightly pipeline means
-  running it on the same rows.
+- For English and Chinese, nearly every row comes from the archive's
+  one-off run on the internal model, not the nightly pipeline on Gemini;
+  scoring Gemini on them means running it on the same rows, with no new
+  labelling.
+- Matching is scored on the records the search offered, not on records it
+  missed.
 - Articles where the AI found no names are not on the extraction sheet, so
   extraction recall may read a little high.
 - Which prompt made each older answer was not recorded.
-- Malay and Tamil are not in it; they get a round of their own.
+- Malay and Tamil come later, once Gemini has answered their sample
+  (above).
 
 ## 2. Satisfaction: is it good to use?
 
@@ -202,9 +327,11 @@ Efficiency fits in once it is decided.
 
 ## What comes out
 
-One page that fills in: *relevance, extraction and matching are X, Y and Z%
-right; reviewers accept N% of what the desk suggests; users score it S out
-of 100; it ran on M of P nights.*
+One page that fills in: *relevance, extraction and matching are right X, Y
+and Z% of the time and catch P, Q and R% of what they should, each with its
+range (the statement under **What comes out** in part 1); reviewers accept
+N% of what the desk suggests; users score it S out of 100; it ran on M of P
+nights.*
 
 ## Commands
 
@@ -215,6 +342,8 @@ python -m src.export --mark-evaluator EMAIL     # let someone label (they sign o
 python -m src.eval online pull                  # the labels back
 python -m src.eval online results               # score them, and show the report on the page
 python -m src.eval check                        # the scoring tried on made-up data with known answers
+python -m src.eval sea run --requests 10        # Malay and Tamil: their sample through Gemini, a few requests at a time
+python -m src.eval sea status                   # how far that has got
 ```
 
 Publishing a new draw takes the earlier draw's rows off the page, so the two
@@ -230,8 +359,9 @@ sizes and the maths are in `src/eval/plan.py`, the drawing in
 
 Built: the three sheets and their scoring, the check, the Evaluation page
 with its rules and **How this works**, the desk's timing and acceptance
-figures, and the survey's statements. Not built: a single command for the
-one-page result, and whatever efficiency needs once it is decided.
+figures, the survey's statements, and Malay and Tamil's sample with its
+Gemini run. Not built: Malay and Tamil on the sheets, a single command for
+the one-page result, and whatever efficiency needs once it is decided.
 
 ## On the Evaluation page
 
@@ -256,8 +386,9 @@ you label it.
   record?
 
 Rows come from every year, each year in proportion to its size. English
-and Chinese only, each drawn on its own and in equal numbers, so each can
-be scored on its own: Malay and Tamil get a round of their own.
+and Chinese now, each drawn on its own and in equal numbers, so each can be
+scored on its own. Malay and Tamil follow, once the AI has answered a
+sample of their archive.
 
 For relevance and matching you never see the AI's answer. Your labels are
 compared with its answers on the PC that holds them, and only the scores
@@ -269,81 +400,145 @@ person each.
 
 ## The maths, and how we checked it {#maths}
 
-### Range on a score
+We label a sample, not everything. So every score comes with a range: how
+far the true score, over everything, could be from the sample's. The parts
+below follow on from each other: how far off a score can be, how many rows
+that needs, which rows, and whether the labels themselves can be trusted.
+
+### 1. How far off a score can be
 
 `m = 1.96 × √(p × (1 − p) ÷ n)`
 
-- **n:** rows checked. **p:** share right (160 of 200 = 0.8). **m:** the
-  give-or-take.
-- **√(p × (1 − p) ÷ n):** how far a random sample's score typically lands
-  from the true one.
-- **1.96:** sample scores spread in a bell curve; 95% land within 1.96 of
-  those steps. So the range holds the truth 95 times in 100.
-- 200 rows at 0.8: ±5.5 points.
+You check n = 200 headlines and mark 160 right, so p = 160 ÷ 200 = 0.8.
+Then m = 1.96 × √(0.8 × 0.2 ÷ 200) = 0.055. The page shows 80 ± 5.5: the
+true score is between 74.5 and 85.5.
 
-### Sizes
+Why it looks like this. √(p × (1 − p) ÷ n) is how far a random sample's
+score typically lands from the true one. n is at the bottom, so more rows
+make it smaller. p × (1 − p) is largest at p = 0.5, so scores near 50 are
+the least sure. If you drew many samples, 95 in 100 would land within 1.96
+of those typical distances; so with 1.96, the range holds the true score
+95 times in 100. (2.58 would make it 99 in 100, with wider ranges.)
+
+### 2. How many rows
 
 `n = 1.96² × p × (1 − p) ÷ m²`
 
-- ±5 at p = 0.8 needs about 250 rows. Four times the rows halves m.
-- The sheets give about ±5 per language for about 11 hours of labelling.
+The same formula turned round. For ±5 (m = 0.05) on a score near 80 (p =
+0.8): n = 3.84 × 0.16 ÷ 0.0025 ≈ 250. m is squared, so halving it takes
+four times the rows.
 
-### Which rows
+Relevance gives 200 rows to each group it scores precision on, for about
+±5.5. Matching gives 75 pairs (about ±7) and extraction 50 articles a
+language (±6 to ±9), because their rows are slower: about 20 seconds a pair
+and 3 minutes an article, against 8 seconds a headline. In all, about 11
+hours of labelling. Halving every range would take about 44.
 
-- **Random,** from a seed recorded before labelling. The formulas need it.
-- **Each year in proportion** to its size.
-- **Equal rows per language,** so each gets its own score. In proportion,
-  Chinese would be ±8.5 instead of ±6 (relevance precision) and ±12
-  instead of ±8 (recall). Both together: ±4.4 instead of ±4.0.
-- **Relevance:** 200 kept, 200 dropped that name a TTE record, 300 other
-  dropped. Recall needs misses, and misses are rare.
-- **Matching:** 75 yes and 75 no per script.
+### 3. Which rows
 
-### Weights
+Part 1 only holds if the rows are picked at random. A computer picks them,
+from a seed recorded before labelling, and each year gets rows in
+proportion to its size. Two choices bend that on purpose.
 
-`weight = N ÷ n`
+**Equal rows per language,** so each language gets its own score. For
+relevance this is close to proportion anyway: Chinese is 44% of what the AI
+kept. It matters for matching and extraction, where Chinese is about a
+quarter. In proportion, Chinese names would get 38 of the 150 matched
+pairs, so by part 1 ±11 instead of ±8; Chinese articles would get 23 of the
+100, so ±13 instead of ±9. Too wide to tell whether Chinese does worse.
 
-- **N:** items in the group. **n:** rows drawn from it.
-- Why: dropped headlines and Chinese get more rows than their share; each
-  row counts for the items it stands for, so the score is not tilted.
+**Extra rows where the AI said no.** Recall asks: of the headlines really
+worth a look, how many did the AI keep? Its misses hide among the 267,000
+it dropped, and they are rare: we guess 3 in 100 of those that name a TTE
+record, and 1 in 200 of the rest. So relevance takes 200 kept headlines in
+each language but 500 dropped: 200 that name a TTE record, where misses
+are likelier, and 300 others. Even so, that finds only about 8 misses in
+each language, which is why recall has the widest ranges. Matching takes
+75 pairs the AI said yes to and 75 it said no to.
 
-### Recall
+### 4. Putting the extra rows back in proportion
 
-`range = Beta(misses + ½, rows − misses + ½)` (Jeffreys)
+`w = N ÷ n`
 
-- Why: misses are rare. On 0 misses in 300 rows the first formula says
-  ±0; Jeffreys says 0 to 0.83%.
-- Each group's range is found on its own, then combined by group size.
+Part 3 gave some groups more rows than their share; counted plainly, they
+would count too much. So each row counts for the items it stands for: N is
+the items in its group, n the rows drawn from it. The AI kept 15,641
+English headlines and 200 are drawn, so each row stands for 78. It dropped
+108,912 that name no record and 300 are drawn, so each stands for about
+360. Adding rows up by w gives the score you would get had every group
+been drawn in proportion.
 
-### Extraction
+It is also why English recall is less sure than Chinese: each English
+dropped row stands for more headlines, so each miss found moves the score
+more.
+
+### 5. Recall, when misses are rare
+
+`Beta(misses + ½, rows − misses + ½)`
+
+Part 1 breaks on a count of zero. 0 misses in 300 rows gives p = 0 and m =
+0: "no misses, certainly", which is wrong. Jeffreys' range, above, does the
+same job as part 1, a range for "so many out of so many", but holds up on
+small counts. For 0 in 300 it gives 0 to 0.83%: up to 900 misses in those
+108,912 headlines. Each group's range is found this way, then the groups
+are added up with the weights in part 4.
+
+### 6. Extraction: names come in bunches
 
 `n_eff = names ÷ (1 + (k − 1) × ρ)`
 
-- **k:** names per article (about 3.9). **ρ:** how much one article's
-  names are right or wrong together (0.2 assumed).
-- Why: 195 names in 50 articles count like about 123, so ±6 not ±5.
-- The range: redraw the 100 articles 2,000 times, score each, take the
-  middle 95% (bootstrap, BCa corrected).
+One article has several names, and a hard article trips the AI on several
+at once. So names from the same article tell you less than names from
+different articles. k is names per article: about 4.1 in English, 3.0 in
+Chinese. ρ is how strongly one article's names go together, from 0 (not at
+all) to 1 (all right or all wrong); we guess 0.2. In English, 50 articles
+hold about 205 names: 205 ÷ (1 + 3.1 × 0.2) ≈ 127. Put 127 into part 1 as
+n and the range is ±6, not the ±5 that 205 would give.
 
-### Agreement
+The range itself is found by redrawing the 100 articles at random 2,000
+times, whole articles at a time, scoring each redraw, and taking the middle
+95 in 100 of those scores.
 
-`kappa = (a − c) ÷ (1 − c)`, with `c = y₁ × y₂ + (1 − y₁) × (1 − y₂)`
+### 7. Can the labels be trusted?
 
-- **a:** share of shared rows two labellers agree on. **c:** share they
-  would agree on by chance. **y₁, y₂:** each one's share of yes.
-- Why: most rows are no, so raw agreement is high even by chance.
-- 1 = perfect, 0 = chance. Below 0.6 (Landis and Koch, 1977): tighten the
-  rules and relabel. On 50 rows, kappa is itself ±0.2.
+`kappa = (a − c) ÷ (1 − c)`, where `c = y₁ × y₂ + (1 − y₁) × (1 − y₂)`
 
-### How we checked it
+Everything above assumes the labels are right. So everyone labels the same
+first rows, and we see how often they agree. a is how often two labellers
+agree. But most rows are no, so they would agree a lot even by guessing: c
+is that chance agreement, worked out from y₁ and y₂, how often each says
+yes. Kappa is the agreement left once chance is taken out: 1 is perfect, 0
+is no better than chance.
 
-Made-up populations the size of ours, with known answers; each sheet drawn
-and scored 2,000 times. Scores were within 0.3 points of the truth on
-average; the ranges held the true value 94 to 96 times in 100. Runs with
-the tests (`python -m src.eval check`).
+If each says yes to 20% of rows, c = 0.2 × 0.2 + 0.8 × 0.8 = 0.68. If they
+agree on 90%, kappa = (0.90 − 0.68) ÷ (1 − 0.68) = 0.69. Below 0.6, the
+usual cut-off (Landis and Koch, 1977), the rules are tightened and the rows
+labelled again.
 
-The miss and error rates in them are guesses. The real ranges come from
-the real counts, so a wrong guess changes a range's width, not the score.
+Kappa on few rows is itself unsure. Two people who truly agree at 0.67
+could score from 0.41 to 0.89 on 50 rows. The shared rows are about half
+English and half Chinese, and each person gets only rows in a language
+they read, so two who read only English share about 25: there, anywhere
+from 0.26 to 1.00. So a low kappa means: read the rows they split on, not
+that the labels are bad.
+
+### 8. Does it work?
+
+We made up archives with our real group sizes, counted on 13 December 2026,
+and answers we set; drew and scored each sheet 2,000 times exactly as
+above; and compared. Scores were within 0.5 points of the truth on
+average, and the ranges held the true value 94 to 96 times in 100, against
+the 95 promised in part 1. This runs with the tests
+(`python -m src.eval check`).
+
+The ranges came out: relevance precision ±5 English, ±6 Chinese, ±4
+together; relevance recall ±10 English, ±7 Chinese, ±7 together; matching
+precision ±6 Latin names, ±8 Chinese, ±5 together, recall ±1 to ±3;
+extraction ±6 precision, ±5 recall, together.
+
+The error rates in those made-up archives, and ρ, are guesses. The real
+ranges come from the real labels, so a wrong guess changes how wide a
+range turns out, not the score.
 
 ### What it cannot tell you
 
