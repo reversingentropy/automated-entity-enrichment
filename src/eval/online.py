@@ -16,7 +16,9 @@ The extraction sheet carries only each article's headline, and a missed name
 cannot be spotted from a headline, so the articles' text goes up with them:
 fetched once, ten seconds apart, when the sheet is drawn (sheets.readable) and
 kept beside the sheets; `publish` fetches only what is still missing, and
-`--no-fetch` publishes with what is kept.
+`--no-fetch` publishes with what is kept. An article whose page will not give
+its text, most behind a paywall, stays on the sheet, and its text is pasted in
+by hand on 3-extraction-texts-to-fill.xlsx, which `publish` reads.
 
 A new draw replaces the one before it: `publish` takes off the page every
 row the sheets no longer hold, so two draws never mix (the first rows of
@@ -36,20 +38,19 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.shared.outlets import lang_of  # noqa: F401  (the sheets and the scoring take it from here)
+
 CJK = re.compile(r"[一-鿿]")
 TASKS = ("relevance", "matching", "extraction")
 STEMS = {"relevance": "1-relevance", "matching": "2-matching", "extraction": "3-extraction"}
 TEXTS = "3-extraction-texts.json"
+# The extraction articles whose page would not give its text, most behind a paywall: their text pasted in by hand.
+TO_FILL = "3-extraction-texts-to-fill.xlsx"
 SECONDS_BETWEEN_PAGES = 10     # the crawl delay the news sites ask for
 # What a row may carry up: the key files' columns never do (tests/test_eval_online.py).
 KEY_COLUMNS = {"app_said", "app_said_same", "stratum", "side", "weight", "script", "entity_id", "article_id"}
 # The field a value belongs to: "Founder: Chng Siew Hern · Description: …" (sheets._fields_line, extraction rows).
 FIELD = re.compile(r"\s·\s(?=[A-Z][^:·]{0,60}: )")
-
-
-def lang_of(link: str) -> str:
-    """The desk's langOf: an article's language by its outlet."""
-    return "zh" if "zaobao" in link else "ms" if "beritaharian" in link else "ta" if "tamilmurasu" in link else "en"
 
 
 def fields(line: str) -> list[list[str]]:
@@ -75,7 +76,8 @@ def items(folder: str | Path = "data/eval", texts: dict[str, str] | None = None)
                     "body": {"url": r.url, "source": r.source, "published": r.published,
                              "title": r.title, "description": r.description}})
     for n, r in enumerate(_rows(folder, "matching").itertuples(), 1):
-        out.append({"task": "matching", "item": str(r.id), "ord": n, "lang": "zh" if CJK.search(r.evidence) else "en",
+        lang = getattr(r, "language", "") or ("zh" if CJK.search(r.evidence) else "en")
+        out.append({"task": "matching", "item": str(r.id), "ord": n, "lang": lang,
                     "body": {"name": r.name, "name_en": r.name_in_english, "evidence": r.evidence,
                              "article": r.article, "url": r.url, "tte_id": r.tte_id, "tte_name": r.tte_name,
                              "tte_fields": fields(r.tte_fields)}})
@@ -111,6 +113,47 @@ def fetch_texts(folder: str | Path = "data/eval", fetch=None, pause: float = SEC
     return kept
 
 
+def write_to_fill(folder: str | Path, articles: list[dict]) -> Path | None:
+    """
+    The sheet for pasting in by hand the text of articles whose page would not give it: url, language,
+    published, headline and an empty text column. Text already pasted into an earlier copy is kept. No
+    sheet, and any old one removed, when every article has its text.
+    """
+    path = Path(folder) / TO_FILL
+    before = filled(folder)
+    if not articles:
+        path.unlink(missing_ok=True)
+        return None
+    rows = pd.DataFrame([{**a, "text": before.get(a["url"], "")} for a in articles],
+                        columns=["url", "language", "published", "headline", "text"])
+    with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        pd.DataFrame({"what to do": [
+            "These articles' pages would not give their text, most because of a paywall. For each, paste the "
+            "article's full text, from its headline to its last line, into 'text': from the paper's site while "
+            "signed in, or from NewsLink or PressReader. Then publish: python -m src.eval online publish --no-fetch"
+        ]}).to_excel(writer, sheet_name="start here", index=False)
+        rows.to_excel(writer, sheet_name="rows", index=False)
+    return path
+
+
+def filled(folder: str | Path) -> dict[str, str]:
+    """The text pasted in on the to-fill sheet, by url; rows still empty left out."""
+    path = Path(folder) / TO_FILL
+    if not path.exists():
+        return {}
+    rows = pd.read_excel(path, sheet_name="rows", dtype=str, keep_default_na=False)
+    return {r.url: r.text.strip() for r in rows.itertuples() if r.text.strip()}
+
+
+def with_filled(folder: str | Path, texts: dict[str, str]) -> dict[str, str]:
+    """The articles' text, fetched or pasted in by hand: the hand's text where the page gave none."""
+    out = dict(texts)
+    for url, text in filled(folder).items():
+        if not (out.get(url) or "").strip():
+            out[url] = text
+    return out
+
+
 def dropped(have: list[dict], rows: list[dict]) -> list[tuple[str, str]]:
     """The (task, item) pairs on the page that the sheets no longer hold."""
     keep = {(r["task"], r["item"]) for r in rows}
@@ -133,7 +176,7 @@ def publish(folder: str | Path = "data/eval", fetch: bool = True, drop_labels: b
         print("  Note: " + line)
     cached = Path(folder) / TEXTS
     texts = fetch_texts(folder) if fetch else json.loads(cached.read_text(encoding="utf-8")) if cached.exists() else {}
-    rows = items(folder, texts)
+    rows = items(folder, with_filled(folder, texts))
     client = get_client()
     have = fetch_all(lambda: client.from_("eval_items").select("task,item").order("task").order("item"), order="")
     gone = dropped(have, rows)
@@ -162,6 +205,8 @@ def publish(folder: str | Path = "data/eval", fetch: bool = True, drop_labels: b
     blank = sum(1 for r in rows if r["task"] == "extraction" and not r["body"]["text"])
     print(f"Published {counts['relevance']} relevance rows, {counts['matching']} matching rows and "
           f"{counts['extraction']} extraction articles" + (f" ({blank} without their text)" if blank else "") + ".")
+    if blank:
+        print(f"Paste their text into {Path(folder) / TO_FILL} and publish again.")
     return counts
 
 

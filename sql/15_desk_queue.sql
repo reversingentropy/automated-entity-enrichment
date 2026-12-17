@@ -1,6 +1,6 @@
 -- The desk's queue: which record each reviewer is given, for how long, and who may decide it.
 -- Run after 14_article_duplicates.sql. Re-runnable. docs/load-balancing.md explains it for the team.
--- take_next() is redefined by 23_desk_languages.sql: run that again after running this one.
+-- take_next() and card_langs() are redefined by 23_desk_languages.sql: run that again after running this one.
 --
 -- One shared pile, nothing split between people in advance. A reviewer asks for
 -- the next record and the database gives them one: changes to records TTE has
@@ -32,7 +32,8 @@ create or replace function public.hold_minutes() returns int
 language sql immutable as $$ select 60 $$;
 
 -- The languages a record can be read in: one per article, by the outlet, as the
--- page reads them (langOf in prototype/desk.template.html).
+-- page reads them (langOf in prototype/desk.template.html). 23_desk_languages.sql
+-- redefines it to read the site's address alone.
 create or replace function public.card_langs(card jsonb) returns text[]
 language sql immutable as $$
   select coalesce(array_agg(distinct case

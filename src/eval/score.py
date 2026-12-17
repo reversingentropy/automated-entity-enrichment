@@ -145,8 +145,14 @@ def relevance(folder: Path, key_dir: Path) -> None:
         print(f"    {stratum:30} {rows:4} rows, each standing for about {size[stratum] / drawn[stratum]:,.0f}; "
               f"{misses} the app should have kept")
 
+    # Malay headlines were asked partly a hundred to a request, partly one at a time: each way on its own too.
+    asked = {k.get("asked_with") for k in key.values() if lang_of(k["url"]) == "ms"}
+    ways = ((("malay, 100 a request", lambda u: lang_of(u) == "ms" and key[u].get("asked_with") != 1),
+             ("malay, one at a time", lambda u: lang_of(u) == "ms" and key[u].get("asked_with") == 1))
+            if len(asked) > 1 else ())
     for name, keep in (("overall", lambda u: True), ("english", lambda u: lang_of(u) == "en"),
-                       ("chinese", lambda u: lang_of(u) == "zh")):
+                       ("chinese", lambda u: lang_of(u) == "zh"), ("malay", lambda u: lang_of(u) == "ms"),
+                       *ways, ("tamil", lambda u: lang_of(u) == "ta")):
         kept, dropped = _groups(key, label, keep, lambda k: k["app_said"], bool)
         if not any(g[1] for g in kept):
             continue
@@ -181,7 +187,8 @@ def matching(folder: Path, key_dir: Path) -> None:
     # "Cannot tell" is reported above and left out of precision and recall.
     sure = {p: m for p, m in label.items() if m != "?"}
     for name, keep in (("overall", lambda p: True), ("latin", lambda p: key[p]["script"] == "latin"),
-                       ("chinese", lambda p: key[p]["script"] == "chinese")):
+                       ("chinese", lambda p: key[p]["script"] == "chinese"),
+                       ("malay", lambda p: key[p]["script"] == "malay"), ("tamil", lambda p: key[p]["script"] == "tamil")):
         kept, dropped = _groups(key, sure, keep, lambda k: k["app_said_same"], lambda m: m == "Y")
         if not any(g[1] for g in kept):
             continue
@@ -228,7 +235,8 @@ def extraction(folder: Path, key_dir: Path) -> None:
     n_missed = sum(len(v) for v in missed.values())
     print(f"  entities marked {len(verdicts)}, names reported missing {n_missed}")
     for name, keep in (("overall", lambda a: True), ("english", lambda a: a["group"] == "en"),
-                       ("chinese", lambda a: a["group"] == "zh")):
+                       ("chinese", lambda a: a["group"] == "zh"), ("malay", lambda a: a["group"] == "ms"),
+                       ("tamil", lambda a: a["group"] == "ta")):
         rows = [a for a in arts.values() if keep(a)]
         if not rows:
             continue

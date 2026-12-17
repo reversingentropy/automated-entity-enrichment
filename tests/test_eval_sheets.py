@@ -91,33 +91,40 @@ def test_each_year_gets_its_share_and_the_weights_put_the_group_back():
     assert len(small) == 30 and {w for _, w in small} == {1.0}
 
 
-def test_an_article_whose_page_gives_no_text_is_passed_over_for_the_next_of_its_year(tmp_path):
-    import random
-
-    from src.eval import sheets
+def test_an_article_whose_page_gives_no_text_stays_drawn_and_its_text_is_pasted_in_by_hand(tmp_path):
+    from src.eval import online, sheets
 
     asked = []
 
     def fetch(url):
         asked.append(url)
-        if url.endswith("dead"):
-            raise RuntimeError("404")
-        return "" if url.endswith("empty") else "Some text."
+        if url.endswith("paywall"):
+            raise RuntimeError("only 245 chars -- likely a paywall or error page")
+        return "Some text."
 
     check = sheets.readable(tmp_path, fetch, pause=0)
-    items = ([("2015", f"https://www.straitstimes.com/a{i}-dead") for i in range(5)]
-             + [("2015", f"https://www.straitstimes.com/b{i}") for i in range(5)]
-             + [("2016", "https://www.straitstimes.com/c-empty"), ("2016", "https://www.straitstimes.com/d")])
-    got, years, passed = sheets.by_year(items, lambda x: x[0], 6, random.Random(3), lambda x: check(x[1]))
-    assert not any(u.endswith(("dead", "empty")) for (_, u), _ in got)
-    assert years == {"2015": [10, 5], "2016": [2, 1]} and passed == len(asked) - 6
-    # each one drawn still stands for its year's whole group
-    assert sum(w for _, w in got) == pytest.approx(12)
+    assert not check("https://www.straitstimes.com/a-paywall") and check("https://www.straitstimes.com/b")
     # the text is kept for the page, and a page that gave it is not fetched again
     kept = json.loads((tmp_path / "3-extraction-texts.json").read_text(encoding="utf-8"))
-    assert kept["https://www.straitstimes.com/d"] == "Some text."
-    n = len(asked)
-    assert check("https://www.straitstimes.com/d") and len(asked) == n
+    assert kept == {"https://www.straitstimes.com/a-paywall": "", "https://www.straitstimes.com/b": "Some text."}
+    assert check("https://www.straitstimes.com/b") and len(asked) == 2
+
+    blank = [{"url": "https://www.straitstimes.com/a-paywall", "language": "en", "published": "2015-03-23",
+              "headline": "Flags fly at half-mast"}]
+    path = online.write_to_fill(tmp_path, blank)
+    rows = pd.read_excel(path, sheet_name="rows", dtype=str, keep_default_na=False)
+    assert list(rows.columns) == ["url", "language", "published", "headline", "text"] and rows.text[0] == ""
+    assert online.with_filled(tmp_path, kept) == kept                      # nothing pasted in yet
+    rows.loc[0, "text"] = "  The full story, pasted in.  "
+    with pd.ExcelWriter(path, engine="openpyxl") as w:
+        rows.to_excel(w, sheet_name="rows", index=False)
+    got = online.with_filled(tmp_path, kept)
+    assert got["https://www.straitstimes.com/a-paywall"] == "The full story, pasted in."
+    assert got["https://www.straitstimes.com/b"] == "Some text."             # a page that gave its text keeps it
+    # drawn again, the text already pasted in is kept; with nothing left to fill, the sheet goes
+    online.write_to_fill(tmp_path, blank)
+    assert online.filled(tmp_path) == {"https://www.straitstimes.com/a-paywall": "The full story, pasted in."}
+    assert online.write_to_fill(tmp_path, []) is None and not path.exists()
 
 
 def test_named_is_found_fast_and_as_a_plain_search_would():
@@ -181,3 +188,25 @@ def test_a_weighted_miss_counts_for_more_than_one(tmp_path):
     with pd.ExcelWriter(back / "1-relevance-alex.xlsx", engine="openpyxl") as w:
         rows.to_excel(w, sheet_name="rows", index=False)
     assert report(back, tmp_path) == 0
+
+
+def test_malay_and_tamil_are_scored_on_their_own_and_malay_by_how_it_was_asked(tmp_path, capsys):
+    import json
+
+    from src.eval.score import report
+
+    bh, tm = "https://www.beritaharian.sg/", "https://www.tamilmurasu.com.sg/"
+    key = [{"url": bh + "a", "app_said": True, "stratum": "the app called it relevant, Malay", "weight": 10.0, "asked_with": 100},
+           {"url": bh + "b", "app_said": True, "stratum": "the app called it relevant, Malay", "weight": 10.0, "asked_with": 1},
+           {"url": bh + "c", "app_said": False, "stratum": "the app rejected it, Malay", "weight": 80.0, "asked_with": 1},
+           {"url": tm + "a", "app_said": True, "stratum": "the app called it relevant, Tamil", "weight": 3.0, "asked_with": 1}]
+    (tmp_path / "1-relevance-key.json").write_text(json.dumps(key), encoding="utf-8")
+    back = tmp_path / "returned"
+    back.mkdir()
+    rows = pd.DataFrame([{"url": k["url"], "relevant": "TRUE"} for k in key])
+    with pd.ExcelWriter(back / "1-relevance-sam.xlsx", engine="openpyxl") as w:
+        rows.to_excel(w, sheet_name="rows", index=False)
+    report(back, tmp_path)
+    said = capsys.readouterr().out
+    for line in ("malay ", "malay, 100 a request", "malay, one at a time", "tamil "):
+        assert f"  {line}" in said

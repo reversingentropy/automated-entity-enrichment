@@ -63,7 +63,9 @@ at the same time, and the changes to one record are decided together.
     record and decides everything the Chinese and English articles say. If you turn the record down, or create a
     new one, the whole record is answered and nothing waits. A new record is made in one go, so a field only an
     article you cannot read gives is left out of it, and your decision keeps it as left out. Nothing that waits is
-    ever given to someone who cannot read it, however long it waits (`sql/23_desk_languages.sql`). This covers the
+    ever given to someone who cannot read it, however long it waits (`sql/23_desk_languages.sql`). An article's
+    language is its paper's, read from the site's address alone: until 17 Dec 2026 the whole link was searched, so a
+    Berita Harian story about Lianhe Zaobao's editor, with "zaobao" in its path, counted as Chinese. This covers the
     facts offered unticked that the model did not propose: each carries the articles that gave it. Until 7 Dec 2026
     they carried none, and a fact with no article was asked of everyone: Sundaresh Menon's law firms and birthday,
     from Lianhe Zaobao only, were asked of a reader of Tamil, and Iskandar Jalil's affiliations of a reader of Malay.

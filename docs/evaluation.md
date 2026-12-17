@@ -96,8 +96,9 @@ found in more than 1 headline in 100 of its language ("Singapore", 新加坡)
 is left out, as too common to point to anything. Each row's weight puts
 its group back in proportion when the scores are added up, and the total
 counts each language by its size. An extraction
-article whose page will not load is passed over for the next one drawn from
-its year. The draw writes all of this down, with the random seed, in
+article whose page will not give its text, most behind a paywall, stays in
+the sample, and its text is pasted in by hand (`data/eval/3-extraction-texts-to-fill.xlsx`);
+passing it over would leave paywalled stories out. The draw writes all of this down, with the random seed, in
 `data/eval/0-sampling.md` before anyone labels.
 
 ### The rules
@@ -222,10 +223,42 @@ the next one carries on. Each language's 100 articles are drawn only once
 all its headlines are answered. The answers stay in `data/eval/sea/` on
 this PC, outside git, so copy the folder somewhere now and then.
 
+Or by hand: `python -m src.eval sea csv` writes `data/eval/sea/prompts.csv`,
+one row per article, with the prompt and its text in one cell; the task,
+language, paper and id; and the model (filled in as the pipeline's, with
+"by hand"). It has no answer column: whatever answers the prompts adds one,
+under any name, and that is the column read back (the first one added; a
+status column after it is not read). If the answered file comes back
+under another name, name it: `python -m src.eval sea csv --answers
+data/eval/sea/<its name>.csv`. A relevance row is one headline, answered
+True or False: the pipeline's rules unchanged, but asked of one headline
+rather than a batch of 100, and for that one word rather than a list of
+ids. Extraction and matching rows are one article each, as the pipeline
+asks, answered with the model's JSON. With the answers in, run the
+command again: they are checked and kept with the rest, and the file is
+written again with what is left. A row whose answer fails comes back, with
+the reason in its note. Each step needs the last
+one's answers, so the file grows a step at a time: extraction's rows
+appear once a language's headlines are all answered, matching's once its
+articles are. Save it as CSV UTF-8, or the Malay and Tamil text is lost.
+
+Asked one at a time, the model may keep more than it does in a batch of
+100 (on English, smaller batches found more), so relevance answered by
+hand is not quite the pipeline's. Each answer records how many headlines
+it was asked with, so the two can be scored apart: 3,200 Malay headlines
+were answered by a run, in batches of 100, before the CSV.
+
 The sample was drawn on 13 December 2026, and its first 1,000 Malay
 headlines answered the same day: Gemini kept 47. Once every answer is in,
-Malay and Tamil are added to the sheets (not built yet), and labelled with
-the rest.
+Malay and Tamil are added to the sheets, and labelled with the rest.
+
+Every answer was in on 17 December 2026. On each sheet, Malay and Tamil
+rows come after the English and Chinese ones, so the rows everyone shares
+(the first) stay English and Chinese, and each Malay or Tamil row goes to
+one person who reads it. With one reader for each, there is no agreement
+figure for Malay or Tamil; with two, they would need shared rows of their
+own. The Malay relevance score is also given each way it was asked: 3,200
+headlines a hundred to a request, 800 one at a time.
 
 ### Time
 
@@ -245,8 +278,7 @@ labellers.
 - Articles where the AI found no names are not on the extraction sheet, so
   extraction recall may read a little high.
 - Which prompt made each older answer was not recorded.
-- Malay and Tamil come later, once Gemini has answered their sample
-  (above).
+- Malay and Tamil have no agreement figure while one person reads each.
 
 ## 2. Satisfaction: is it good to use?
 
@@ -360,7 +392,7 @@ sizes and the maths are in `src/eval/plan.py`, the drawing in
 Built: the three sheets and their scoring, the check, the Evaluation page
 with its rules and **How this works**, the desk's timing and acceptance
 figures, the survey's statements, and Malay and Tamil's sample with its
-Gemini run. Not built: Malay and Tamil on the sheets, a single command for
+Gemini run and its rows on the sheets. Not built: a single command for
 the one-page result, and whatever efficiency needs once it is decided.
 
 ## On the Evaluation page
@@ -387,8 +419,9 @@ you label it.
 
 Rows come from every year, each year in proportion to its size. English
 and Chinese now, each drawn on its own and in equal numbers, so each can be
-scored on its own. Malay and Tamil follow, once the AI has answered a
-sample of their archive.
+scored on its own. Malay and Tamil come from a sample of their archive,
+put through the AI first, and each of their rows goes to one person who
+reads the language.
 
 For relevance and matching you never see the AI's answer. Your labels are
 compared with its answers on the PC that holds them, and only the scores

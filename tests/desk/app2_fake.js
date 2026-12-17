@@ -22,7 +22,9 @@
   const SHARED = task => task === "extraction" ? 20 : 50;
   const evLive = h => now() - new Date(h.held_at).getTime() < HOLD;
   const evItem = (task, item) => F.evalItems.find(i => i.task === task && i.item === item);
-  const langOf = link => /zaobao/.test(link) ? "zh" : /beritaharian/.test(link) ? "ms" : /tamilmurasu/.test(link) ? "ta" : "en";
+  // link_lang() in sql/15_desk_queue.sql: by the site's address alone
+  const hostOf = link => ((String(link || "").match(/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i) || [])[1] || String(link || "")).toLowerCase();
+  const langOf = link => { const h = hostOf(link); return /zaobao/.test(h) ? "zh" : /beritaharian/.test(h) ? "ms" : /tamilmurasu/.test(h) ? "ta" : "en"; };
   // card_group() in sql/16_desk_groups.sql
   const groupOf = c => c.isNew ? "new records" : c.type === "PERSON" ? "people" : c.type === "ORGANISATION" ? "organisations" : "other changes";
   const rev = pid => F.reviews.find(r => r.pid === pid);

@@ -31,6 +31,7 @@ Malay and Tamil, whose archive has no answers yet, put through the pipeline's Ge
 
   python -m src.eval sea draw                    # the sample
   python -m src.eval sea run --requests 10       # its answers, a few requests at a time
+  python -m src.eval sea csv                     # or the same requests as a CSV, answered by hand
 """
 
 import argparse

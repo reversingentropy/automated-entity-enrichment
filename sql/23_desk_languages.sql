@@ -16,15 +16,33 @@
 -- Each proposal is one entity in one article, so its language is its article's,
 -- found on the card by the proposal's id (card.sources[].pid).
 
+-- An article's language, by its outlet, read from the site's address alone, as the
+-- page reads it (langOf in prototype/desk.template.html, src/shared/outlets.py).
+-- Searching the whole link took a Berita Harian story about Lianhe Zaobao, with
+-- "zaobao" in its path, for Chinese.
+create or replace function public.link_lang(link text) returns text
+language sql immutable as $$
+  select case
+           when h ~ 'zaobao' then 'zh'
+           when h ~ 'beritaharian' then 'ms'
+           when h ~ 'tamilmurasu' then 'ta'
+           else 'en' end
+  from (select lower(coalesce(substring(link from '^[a-zA-Z][a-zA-Z0-9+.-]*://([^/?#]*)'), link, '')) as h) site;
+$$;
+
+-- The languages a record can be read in: one per article (sql/15 first defined
+-- it, searching the whole link).
+create or replace function public.card_langs(card jsonb) returns text[]
+language sql immutable as $$
+  select coalesce(array_agg(distinct public.link_lang(s->>'link')), '{}')
+  from jsonb_array_elements(coalesce(card->'sources', '[]'::jsonb)) s;
+$$;
+
 -- The language of the article behind one proposal on a card, as card_langs()
 -- reads it; null when the card has no source for it.
 create or replace function public.pid_lang(card jsonb, pid text) returns text
 language sql immutable as $$
-  select case
-           when s->>'link' ~ 'zaobao' then 'zh'
-           when s->>'link' ~ 'beritaharian' then 'ms'
-           when s->>'link' ~ 'tamilmurasu' then 'ta'
-           else 'en' end
+  select public.link_lang(s->>'link')
   from jsonb_array_elements(coalesce(card->'sources', '[]'::jsonb)) s
   where s->>'pid' = pid
   limit 1;
@@ -84,5 +102,11 @@ begin
 end;
 $$;
 
-grant execute on function public.pid_lang(jsonb, text) to authenticated, service_role;
+grant execute on function public.link_lang(text), public.card_langs(jsonb), public.pid_lang(jsonb, text)
+  to authenticated, service_role;
 grant execute on function public.take_next(text[], text) to authenticated;
+
+-- deck.langs is stored, so cards written before link_lang read the site's address alone keep the languages
+-- worked out then (a Berita Harian story about Lianhe Zaobao counted as Chinese). Rewriting such a card works
+-- them out again; its settle trigger runs with it and finds what it already holds.
+update public.deck set card = card where langs is distinct from public.card_langs(card);

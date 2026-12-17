@@ -7,7 +7,11 @@ Three sheets, one per stage, drawn from everything the AI has handled, 2015 to n
 proportion to its size (src/eval/plan.py has the sizes and the maths). Each is an Excel file with the
 column to fill left blank and the app's own answer held in a separate key file, so a labeller cannot see
 what they are grading. Every sheet carries a `minutes` cell for the time it took, which is the only
-figure the team has to remember to write down. Malay and Tamil have a round of their own, later.
+figure the team has to remember to write down.
+
+Malay and Tamil come from their own sample, put through Gemini first (src/eval/sea.py), and join each sheet
+once every one of its answers is in: after the English and Chinese rows, so the rows everyone shares, which
+are the first, stay English and Chinese, and each Malay or Tamil row goes to one person who reads it.
 
 Sampling is stratified because positives are rare: about one article in ten is judged relevant, so
 labelling at random would spend hours to find a handful of the cases that matter. Each row's weight, in
@@ -23,7 +27,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.eval.online import SECONDS_BETWEEN_PAGES, TEXTS, lang_of
+from src.eval import sea
+from src.eval.online import SECONDS_BETWEEN_PAGES, TEXTS, lang_of, write_to_fill
 from collections import Counter
 
 from src.eval.plan import LABELS, SEED, SHARED, SIZES, allocate
@@ -32,7 +37,8 @@ from src.shared.pagination import fetch_all
 from src.shared.supabase_client import get_client
 
 RELEVANCE_ANSWERS = Path("data/backfill/answers/relevance.csv")
-LANGS = ("en", "zh")     # Malay and Tamil are a round of their own
+LANGS = ("en", "zh")     # Malay and Tamil come from their own sample (src/eval/sea.py)
+SEA_DIR = sea.DIR
 
 # The relevance sheet is a stratified sample, drawn for each language on its own, in three parts that
 # between them cover every article: what the app called relevant, and the two halves of what it rejected,
@@ -95,6 +101,22 @@ def by_year(items: list, year_of, size: int, rng: random.Random, usable=None) ->
     return drawn, {y: [len(years[y]), got[y]] for y in sorted(years)}, passed
 
 
+def _sea(folder: Path | None) -> "sea.Sheets | None":
+    """Malay and Tamil's rows, once every answer of their sample is in; otherwise None, and why."""
+    if folder is None:
+        return None
+    got = sea.Sheets(folder)
+    if not got.ready:
+        print(f"  Malay and Tamil left out: their answers are not all in yet (python -m src.eval sea status)")
+        return None
+    return got
+
+
+def _sea_rng() -> random.Random:
+    """Their own random draw, so adding them leaves the English and Chinese draw as it was."""
+    return random.Random(f"{SEED}-sea")
+
+
 def _record(out: Path, sheet: str, groups: dict) -> None:
     """The draw, kept beside the sheets (0-plan.json) and written up for the paper (0-sampling.md)."""
     path = out / "0-plan.json"
@@ -153,7 +175,7 @@ def _named(texts: list[str], names: set[str], k: int) -> tuple[list[bool], set[s
     return [bool(h - common) for h in hits], common
 
 
-def relevance(out: Path) -> None:
+def relevance(out: Path, sea_dir: Path | None = SEA_DIR) -> None:
     """A sample of what the app called relevant, and a weighted sample of the rest, from every year."""
     rows = pd.concat(pd.read_csv(RELEVANCE_ANSWERS, dtype=str, keep_default_na=False, encoding="utf-8-sig",
                                  chunksize=100_000,
@@ -200,6 +222,13 @@ def relevance(out: Path) -> None:
                         "stratum": [label for _, label, _, _ in drawn],
                         "weight": [round(w, 3) for _, _, _, w in drawn],
                         "year": picked.published.str[:4].tolist(), "language": picked.lang.tolist()})
+    more = _sea(sea_dir)
+    if more:
+        got, sea_groups = more.relevance(_sea_rng(), by_year)
+        _sea_rng().shuffle(got)
+        sheet = pd.concat([sheet, pd.DataFrame([s for s, _ in got])], ignore_index=True)
+        key = pd.concat([key, pd.DataFrame([k for _, k in got])], ignore_index=True)
+        groups.update(sea_groups)
     _write(out, "1-relevance", sheet, key,
            "Fill in 'relevant' with TRUE or FALSE for every row. TRUE = the article names an "
            "entity the authority file holds or should hold, AND reports a fact that would change "
@@ -245,11 +274,20 @@ def _sampling_note(out: Path, plan: dict) -> None:
     if any(common.values()):
         lines += ["Names left out of the relevance split as too common: " + "; ".join(
             f"{LABELS[lang]}: " + ", ".join(ns) for lang, ns in common.items() if ns) + ".", ""]
-    passed = (plan.get("extraction") or {}).get("groups", {})
-    if any(g.get("passed_over") for g in passed.values()):
-        lines += [f"Extraction articles whose page would not give its text, passed over for the next drawn from "
-                  f"the same year: " + ", ".join(f"{g['label']} {g.get('passed_over', 0)}" for g in passed.values()) + ".",
-                  "Each drawn article stands for its year's whole group, those included.", ""]
+    hand = (plan.get("extraction") or {}).get("groups", {})
+    if any(g.get("by_hand") for g in hand.values()):
+        lines += [f"Extraction articles whose page would not give its text, most behind a paywall, kept in the "
+                  f"sample with their text pasted in by hand: " + ", ".join(
+                      f"{g['label']} {g.get('by_hand', 0)}" for g in hand.values() if g.get("by_hand")) + ".", ""]
+    if any("Malay" in g.get("label", "") for p in plan.values() if isinstance(p, dict)
+           for g in (p.get("groups") or {}).values() if isinstance(g, dict)):
+        lines += ["Malay and Tamil came from their own sample: 4,000 Malay and 5,500 Tamil headlines drawn at random",
+                  "from those collected, each year in proportion, and put through the pipeline's Gemini steps",
+                  "(src/eval/sea.py). Every headline it kept is labelled, 500 of those it dropped, the 100 articles",
+                  "of each drawn for extraction, and every pair matching said yes or no to in them. Their",
+                  "group sizes are estimated from that sample, and a row's weight scales it up to everything",
+                  "collected. They come after the English and Chinese rows on each sheet, so the rows everyone",
+                  "shares are English and Chinese.", ""]
     lines += ["Relevance and matching are drawn for each language (matching: each script of the name) on its",
               "own, so each can be scored on its own; the total counts each by its size.", "",
               "The relevance split between the two rejected groups is mechanical: an article is *named*",
@@ -271,16 +309,18 @@ def _fields_line(fields: dict | None) -> str:
     return " · ".join(f"{k}: {str(fields[k])[:90]}" for k in IDENTIFYING if fields.get(k))
 
 
-def matching(out: Path) -> None:
+def matching(out: Path, sea_dir: Path | None = SEA_DIR) -> None:
     """Pairs the app matched, and pairs it did not, with the sentence each came from, from every year."""
     client = get_client()
+    more = _sea(sea_dir)
+    sea_pairs = more.matching(plausible) if more else []
     props = fetch_all(lambda: client.from_("candidate_matches")
                       .select("id,extracted_id,resolution_action,matched_uid,reasoning,candidates"))
     ents = {e["id"]: e for e in fetch_all(lambda: client.from_("extracted_entities")
                                           .select("id,article_id,entity_name,entity_name_en,evidence,evidence_en"),
                                           order="id")}
     arts = {a["id"]: a for a in fetch_all(lambda: client.from_("article").select("id,url,title,pubDate"))}
-    uids = {p["matched_uid"] for p in props if p["matched_uid"]}
+    uids = {p["matched_uid"] for p in props if p["matched_uid"]} | {x["uid"] for x in sea_pairs}
     for p in props:
         for c in (p.get("candidates") or [])[:1]:
             uids.add(c["canonical_uid"])
@@ -327,6 +367,8 @@ def matching(out: Path) -> None:
             "evidence": (e.get("evidence_en") or e.get("evidence") or "")[:400],
             "article": art.get("title", ""),
             "url": art.get("url", ""),
+            # Who can label it: Chinese when the sentence shown is Chinese, as the page always took it.
+            "language": "zh" if CJK.search((e.get("evidence_en") or e.get("evidence") or "")[:400]) else "en",
             "tte_id": uid,
             "tte_name": rec.get("name", ""),
             "tte_fields": _fields_line(rec.get("fields")),
@@ -335,6 +377,26 @@ def matching(out: Path) -> None:
         key.append({"id": p["id"], "app_said_same": side == "matched", "tte_id": uid,
                     "script": script(p), "side": side, "stratum": label,
                     "weight": round(w, 3), "year": (art.get("pubDate") or "")[:4]})
+    # Malay and Tamil: every pair, each weighted as its article; labelled by someone who reads the language.
+    sea_pairs = [x for x in sea_pairs if x["uid"] in records]
+    _sea_rng().shuffle(sea_pairs)
+    for x in sea_pairs:
+        e, a, rec, name = x["entity"], x["article"], records[x["uid"]], sea.LANGS[x["lang"]]
+        label = f"the app {'matched' if x['side'] == 'matched' else 'did not match'}, {name}"
+        rows.append({"id": x["id"], "name": e.get("entity_name") or "", "name_in_english": e.get("entity_name_en") or "",
+                     "evidence": (e.get("evidence_en") or e.get("evidence") or "")[:400], "article": a["title"],
+                     "url": a["url"], "language": x["lang"], "tte_id": x["uid"], "tte_name": rec.get("name", ""),
+                     "tte_fields": _fields_line(rec.get("fields")), "same": ""})
+        key.append({"id": x["id"], "app_said_same": x["side"] == "matched", "tte_id": x["uid"],
+                    "script": name.lower(), "side": x["side"], "stratum": label,
+                    "weight": round(x["weight"], 3), "year": a["year"]})
+        g = groups.setdefault(f"{x['side']}-{x['lang']}", {"label": label, "population": 0, "drawn": 0, "years": {}})
+        g["population"] += x["weight"]
+        g["drawn"] += 1
+        g["years"].setdefault(a["year"], [0, 0])
+        g["years"][a["year"]] = [g["years"][a["year"]][0] + 1, g["years"][a["year"]][1] + 1]
+    for g in groups.values():
+        g["population"] = round(g["population"])
     _write(out, "2-matching", pd.DataFrame(rows), pd.DataFrame(key),
            "Fill in 'same' with Y, N or ? for every row. Y = the sentence and the TTE record "
            "describe one and the same person or thing. ? = the row does not carry enough to "
@@ -346,8 +408,8 @@ def matching(out: Path) -> None:
 def readable(out: Path, fetch=None, pause: float = SECONDS_BETWEEN_PAGES):
     """
     Whether an article's page gives its text, fetched once, ten seconds apart, and kept beside the sheets
-    for the page (online.fetch_texts reads the same file). A missed name cannot be spotted without the
-    text, so an article whose page will not give it is passed over for the next one drawn.
+    for the page (online.fetch_texts reads the same file). A page that will not give it, most behind a
+    paywall, is kept blank, and its text pasted in by hand (online.write_to_fill).
     """
     if fetch is None:
         from src.job2_extraction.scraper import scrape as fetch
@@ -363,7 +425,7 @@ def readable(out: Path, fetch=None, pause: float = SECONDS_BETWEEN_PAGES):
             try:
                 kept[url] = fetch(url) or ""
             except Exception as exc:
-                print(f"  passed over {url}: {exc}")
+                print(f"  no text from {url}: {exc}")
                 kept[url] = ""
             out.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(kept, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -371,7 +433,7 @@ def readable(out: Path, fetch=None, pause: float = SECONDS_BETWEEN_PAGES):
     return check
 
 
-def extraction(out: Path, fetch: bool = True) -> None:
+def extraction(out: Path, fetch: bool = True, sea_dir: Path | None = SEA_DIR) -> None:
     """Articles the app processed, with what it pulled out, to be checked and added to, from every year."""
     client = get_client()
     arts = {a["id"]: a for a in fetch_all(lambda: client.from_("article").select("id,url,title,pubDate"))}
@@ -386,18 +448,22 @@ def extraction(out: Path, fetch: bool = True) -> None:
     if not by_article:
         raise SystemExit("No processed articles in the database.")
 
+    # Drawn whether or not its page gives the text: passing over the ones that do not would leave paywalled
+    # stories out of the sample. Their text is pasted in by hand instead.
     rng = random.Random(SEED)
-    check = readable(out) if fetch else None
     picked, groups = [], {}
     for lang in SIZES["extraction"]:
         pool = sorted(a for a in by_article if lang_of(arts[a].get("url") or "") == lang)
-        got, years, passed = by_year(pool, lambda a: (arts[a].get("pubDate") or "")[:4] or "unknown",
-                                     SIZES["extraction"][lang], rng,
-                                     (lambda a: check(arts[a].get("url") or "")) if check else None)
+        got, years, _ = by_year(pool, lambda a: (arts[a].get("pubDate") or "")[:4] or "unknown",
+                                SIZES["extraction"][lang], rng)
         picked += [(a, lang, w) for a, w in got]
         groups[lang] = {"label": {"zh": "Chinese articles", "en": "English articles"}[lang],
-                        "population": len(pool), "drawn": len(got), "years": years, "passed_over": passed}
+                        "population": len(pool), "drawn": len(got), "years": years}
     rng.shuffle(picked)
+    if fetch:
+        check = readable(out)
+        for aid, _, _ in picked:
+            check(arts[aid].get("url") or "")
 
     rows, key = [], []
     for aid, lang, w in picked:
@@ -417,6 +483,38 @@ def extraction(out: Path, fetch: bool = True) -> None:
         rows.append({"article_url": art.get("url", ""), "language": lang, "article": art.get("title", ""),
                      "entity": "", "type": "", "fields": "", "evidence": "",
                      "verdict": "", "field_errors": "", "missed": ""})
+    more = _sea(sea_dir)
+    if more:
+        got, texts, sea_groups = more.extraction()
+        _sea_rng().shuffle(got)
+        for x in got:
+            a, url = x["article"], x["article"]["url"]
+            for e in x["names"]:
+                rows.append({"article_url": url, "language": x["lang"], "article": a["title"],
+                             "entity": e["entity_name"], "type": e["entity_type"],
+                             "fields": " · ".join(f"{k}: {v}" for k, v in (e.get("fields") or {}).items() if k != "Name"),
+                             "evidence": (e.get("evidence") or "")[:300],
+                             "verdict": "", "field_errors": "", "missed": ""})
+                key.append({"entity_id": e["id"], "article_id": a["id"], "article_url": url, "language": x["lang"],
+                            "entity": e["entity_name"], "type": e["entity_type"], "weight": round(x["weight"], 3),
+                            "year": a["year"]})
+            rows.append({"article_url": url, "language": x["lang"], "article": a["title"],
+                         "entity": "", "type": "", "fields": "", "evidence": "",
+                         "verdict": "", "field_errors": "", "missed": ""})
+        groups.update(sea_groups)
+        # Their text is in the sample already: kept beside the sheets, where the page takes it from.
+        path = out / TEXTS
+        kept = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        kept.update(texts)
+        out.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(kept, ensure_ascii=False, indent=1), encoding="utf-8")
+    path = out / TEXTS
+    kept = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    blank = [{"url": a["url"], "language": lang, "published": (a.get("pubDate") or "")[:10], "headline": a.get("title", "")}
+             for a, lang in ((arts[aid], lang) for aid, lang, _ in picked) if not (kept.get(a["url"]) or "").strip()]
+    for g, lang in ((g, lang) for lang, g in groups.items()):
+        g["by_hand"] = sum(1 for b in blank if b["language"] == lang)
+    fill = write_to_fill(out, blank) if fetch else None
     _write(out, "3-extraction", pd.DataFrame(rows), pd.DataFrame(key),
            "For each name the app found, put ok / wrong / not_worth in 'verdict', and any field "
            "whose value is wrong in 'field_errors'. On each article's blank last row, put in "
@@ -424,6 +522,8 @@ def extraction(out: Path, fetch: bool = True) -> None:
            "The full rules: docs/evaluation.md, On the Evaluation page.",
            f"{SHARED['extraction']} articles")
     _record(out, "extraction", groups)
+    if fill:
+        print(f"  {fill}  {len(blank)} article(s) whose page gave no text: paste it in, then publish")
 
 
 def logs(out: Path) -> None:

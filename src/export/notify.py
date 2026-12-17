@@ -24,7 +24,6 @@ Mail settings come from the environment: MAIL_SERVER, MAIL_PORT (default
 
 import datetime as dt
 import os
-import re
 import smtplib
 from email.message import EmailMessage
 
@@ -41,10 +40,8 @@ def group_of(card: dict) -> str:
 
 def languages_of(card: dict) -> set[str]:
     """As the desk reads it: the language of each article the card came from."""
-    def lang(link: str) -> str:
-        return ("zh" if re.search("zaobao", link) else "ms" if re.search("beritaharian", link)
-                else "ta" if re.search("tamilmurasu", link) else "en")
-    return {lang(s.get("link") or "") for s in card.get("sources") or []} or {"en"}
+    from src.shared.outlets import lang_of
+    return {lang_of(s.get("link") or "") for s in card.get("sources") or []} or {"en"}
 
 
 def messages(people: list[dict], cards: list[dict], reviews: list[dict], holds: list[dict],

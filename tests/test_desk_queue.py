@@ -140,6 +140,28 @@ def test_a_record_is_dealt_only_for_a_proposal_in_a_language_you_read(db):
     assert call(C, "take_next", langs("ta")) == "mixed"                     # a reader of Tamil is dealt it
 
 
+def test_a_language_is_read_from_the_sites_address_and_cards_stored_before_are_put_right(db):
+    """sql/23: a Berita Harian story about Lianhe Zaobao is Malay, not Chinese. A card stored when card_langs searched
+    the whole link (sql/15's) kept "zh"; running sql/23 again, alone, works its languages out afresh."""
+    bh = "https://www.beritaharian.sg/singapura/ang-yiting-dilantik-editor-baru-lianhe-zaobao-mulai-mei"
+    st = "https://www.straitstimes.com/singapore/zaobao-digital-special-on-inequality-wins-award"
+    assert run_sql(f"select public.link_lang({lit(bh)}), public.link_lang({lit(st)}), "
+                   "public.link_lang('https://www.zaobao.com.sg/news/x'), public.link_lang(null);") == "ms|en|zh|en"
+    card = {"key": "bh", "i": 0, "pids": [81], "isNew": False, "sources": [{"pid": 81, "link": bh, "date": "2026-12-01"}]}
+    old = """create or replace function public.card_langs(card jsonb) returns text[]
+             language sql immutable as $$
+               select coalesce(array_agg(distinct case when s->>'link' ~ 'zaobao' then 'zh'
+                 when s->>'link' ~ 'beritaharian' then 'ms' when s->>'link' ~ 'tamilmurasu' then 'ta' else 'en' end), '{}')
+               from jsonb_array_elements(coalesce(card->'sources', '[]'::jsonb)) s; $$;"""
+    run_sql("truncate public.claims, public.reviews; delete from public.deck;" + old +
+            f"insert into public.deck (key, type, entity, card) values ('bh', 'PERSON', 'bh', {lit(json.dumps(card))}::jsonb);")
+    assert run_sql("select langs from public.deck where key = 'bh';") == "{zh}"          # as stored before
+    run_sql((ROOT / "sql/23_desk_languages.sql").read_text(encoding="utf-8"))
+    assert run_sql("select langs, public.pid_lang(card, '81') from public.deck where key = 'bh';") == "{ms}|ms"
+    assert call(A, "take_next", langs("zh")) is None                       # not dealt to a reader of Chinese
+    assert call(A, "take_next", langs("ms")) == "bh"                       # but to a reader of Malay
+
+
 def test_changes_to_records_tte_has_come_before_records_to_create(db):
     """All records: every change before any new record, each newest first; asked for new records, those still come."""
     deck(("p", "PERSON", "2026-10-10", "en", [1]), ("p-new", "PERSON", "2026-10-13", "en", [2], True),

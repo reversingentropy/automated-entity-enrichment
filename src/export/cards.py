@@ -27,6 +27,7 @@ from src.shared.description import (
 from src.shared.names import (
     GLOSS_WITH_ORIGINAL, LINKED_FIELDS, ORIGINAL_WITH_GLOSS, TRAILING_YEAR, YEAR, house, plain, renamed, tries_for,
     without_year)
+from src.shared.outlets import lang_of
 from src.shared.pagination import fetch_all
 from src.shared.supabase_client import column_exists, get_client
 
@@ -155,11 +156,12 @@ def name_language(name: str, english: str, link: str) -> str:
     name in English. Chinese and Tamil by their script, in an article in that language; Malay, written in the same
     letters as English, only when Berita Harian's name is not the English name the model gave beside it.
     """
-    if "zaobao" in link:
+    lang = lang_of(link)
+    if lang == "zh":
         return "CHI" if CJK.search(name) else ""
-    if "tamilmurasu" in link:
+    if lang == "ta":
         return "TAM" if TAMIL.search(name) else ""
-    if "beritaharian" in link:
+    if lang == "ms":
         return "MAY" if english and plain(name) != plain(english) else ""
     return ""
 

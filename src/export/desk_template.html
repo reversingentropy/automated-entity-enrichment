@@ -427,7 +427,10 @@ const PRACTICE_KEY = "tte-desk-practice-v1";
 let langs = ["en"];
 try { langs = JSON.parse(localStorage.getItem(LANG_KEY) || '["en"]'); } catch (e) {}
 const LANG_NAMES = { en: "English", zh: "Chinese", ms: "Malay", ta: "Tamil" };
-const langOf = link => /zaobao/.test(link) ? "zh" : /beritaharian/.test(link) ? "ms" : /tamilmurasu/.test(link) ? "ta" : "en";
+// By the site's address alone: a Berita Harian story about Lianhe Zaobao has "zaobao" in its path
+// (src/shared/outlets.py, link_lang in sql/15_desk_queue.sql).
+const hostOf = link => ((String(link || "").match(/^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i) || [])[1] || String(link || "")).toLowerCase();
+const langOf = link => { const h = hostOf(link); return /zaobao/.test(h) ? "zh" : /beritaharian/.test(h) ? "ms" : /tamilmurasu/.test(h) ? "ta" : "en"; };
 const cardLangs = c => [...new Set((c.sources || []).map(s => langOf(s.link || "")))];
 const readable = c => cardLangs(c).some(l => langs.includes(l));
 // What to work on, asked at sign-in beside the languages: the second

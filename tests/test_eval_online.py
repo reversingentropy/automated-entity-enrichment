@@ -310,3 +310,4 @@ def test_labels_on_rows_a_new_draw_drops_stop_it_until_told_and_are_saved_first(
     assert [r["item"] for r in page.tables["eval_labels"]] == [ST + "a"]
     assert ("relevance", ST + "old") not in {(r["task"], r["item"]) for r in page.tables["eval_items"]}
     assert page.writes[0] == ("eval_items", "delete")      # taken off before the new rows go up
+
