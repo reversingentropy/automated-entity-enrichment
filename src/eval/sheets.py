@@ -18,6 +18,7 @@ labelling at random would spend hours to find a handful of the cases that matter
 the key, is how many items like it it stands for; 0-sampling.md records the draw before anyone labels.
 """
 
+import html
 import json
 import random
 import re
@@ -510,7 +511,8 @@ def extraction(out: Path, fetch: bool = True, sea_dir: Path | None = SEA_DIR) ->
         path.write_text(json.dumps(kept, ensure_ascii=False, indent=1), encoding="utf-8")
     path = out / TEXTS
     kept = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    blank = [{"url": a["url"], "language": lang, "published": (a.get("pubDate") or "")[:10], "headline": a.get("title", "")}
+    blank = [{"url": a["url"], "language": lang, "published": (a.get("pubDate") or "")[:10],
+              "headline": html.unescape(a.get("title") or "")}
              for a, lang in ((arts[aid], lang) for aid, lang, _ in picked) if not (kept.get(a["url"]) or "").strip()]
     for g, lang in ((g, lang) for lang, g in groups.items()):
         g["by_hand"] = sum(1 for b in blank if b["language"] == lang)
