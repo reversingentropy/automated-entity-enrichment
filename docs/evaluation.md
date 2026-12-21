@@ -216,9 +216,9 @@ in 2018.
 To run it: `python -m src.eval sea run --requests 10`, a few times a day,
 until `python -m src.eval sea status` says nothing is left. Best in the
 morning: Gemini's daily allowance resets at about 4 pm Singapore time
-(midnight in California) and the nightly run starts at midnight, so a
-morning run spends only what the night left over, and the next night
-starts afresh. A run that meets the daily cap stops and keeps every answer;
+(midnight in California) and the pipeline runs at midnight and again at
+noon, so a morning run spends what the night left over, less what the
+noon run needs, and the next night starts afresh. A run that meets the daily cap stops and keeps every answer;
 the next one carries on. Each language's 100 articles are drawn only once
 all its headlines are answered. The answers stay in `data/eval/sea/` on
 this PC, outside git, so copy the folder somewhere now and then.

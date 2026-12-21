@@ -75,7 +75,7 @@ at the same time, and the changes to one record are decided together.
 13. **Changing your own decision.** On Results, each of your decisions has a **Change** button. It takes the
     record back (if no colleague holds it) and your new decision replaces the old one. Once you mark it **Done in
     TTE**, it is fixed: a correction is then a new edit in TTE. You can never change a colleague's decision.
-14. **New records every night.** The nightly run adds new records to the same pile, in the same order, so the
+14. **New records every night.** The nightly run (midnight, and again at noon) adds new records to the same pile, in the same order, so the
     newest news is on top the next morning. Records not yet decided stay in the pile. Nothing is redistributed,
     because nothing was ever anyone's except the one record on their screen.
 15. **Fairness.** Results, under "Everyone's", shows how many records each reviewer has decided today, in the

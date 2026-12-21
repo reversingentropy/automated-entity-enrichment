@@ -13,7 +13,7 @@ how the parts fit ([architecture.md](architecture.md)) and how to run them
 | Step | When | What happens | Rules are in | What is kept |
 |---|---|---|---|---|
 | 0. Collect | every two hours | Read five outlets' feeds; store each new article's headline, short description, link and date | `src/job0_ingest`, `src/shared/stories.py` | `article` |
-| 1. Relevance | nightly, midnight | A model reads each headline and description and picks the ones that may change a TTE record | `prompts/relevance.txt` | `article.relevant`, `article.reason` |
+| 1. Relevance | midnight and noon | A model reads each headline and description and picks the ones that may change a TTE record | `prompts/relevance.txt` | `article.relevant`, `article.reason` |
 | 2. Extraction | after step 1 | Read each picked article in full; a model lists the people, organisations and so on whose records it changes, with the new facts as TTE fields | `prompts/extraction.txt`, `prompts/tte/fields_brief.txt`, `src/shared/field_names.py` | `extracted_entities` |
 | 3. Matching | after step 2 | Search TTE for each one; a model decides which record it is, if any, and writes each change | `prompts/resolution.txt`, the three files it takes in, `src/job3_resolution` | `candidate_matches` |
 | 3b. Combining descriptions | after step 3 | Where two or more articles propose sentences for one record's description, a model writes them as one addition, each fact once, with the articles that state it | `src/combine`, [descriptions.md](descriptions.md) | `description_drafts` |
@@ -65,7 +65,9 @@ text is never stored, here or later.
 
 ## 1. Relevance
 
-**When.** Every night at midnight, Singapore time.
+**When.** Every night at midnight, Singapore time, and again at noon, so
+what the night left behind (Gemini too busy to answer) is tried again half
+a day later.
 
 **What the model sees.** Only each article's headline and short description,
 100 articles to a request. Never the full text.
@@ -101,11 +103,13 @@ and costs a reviewer a click. So this step lets doubtful articles through.
 
 ## 2. Extraction
 
-**When.** After step 1, one article at a time.
+**When.** After step 1. One article to a request while five or fewer
+wait; a longer queue is shared out over five requests, up to five articles
+in each.
 
-**What the model sees.** The article's full text, read from its page that
-night, with its headline and publication date. A page that can't be read
-(paywall, dead link) is tried on three nights, then left alone.
+**What the model sees.** The article's full text, read from its page during
+the run, with its headline and publication date. A page that can't be read
+(paywall, dead link) is tried on three runs, then left alone.
 
 **What it is asked.** Five things, in `prompts/extraction.txt`:
 
@@ -339,8 +343,9 @@ The desk's search covers the 20,852 English records that can take a change.
 
 ## 3. Matching
 
-**When.** After step 2, one article at a time, so that entities from the
-same article can inform each other.
+**When.** After step 2, up to 23 articles to a request. Each article's
+entities stay together, so that entities from the same article can inform
+each other, and the answer comes back article by article.
 
 ### Finding the records it could be
 
@@ -462,7 +467,7 @@ stored addition without asking the model. Details:
 
 ## 4. Cards
 
-**When.** Every night, after step 3 (`python -m src.export --publish`). The
+**When.** Every run, after step 3 (`python -m src.export --publish`). The
 cards go to the `deck` table, which the desk reads. All of this is in
 `src/export/cards.py`.
 

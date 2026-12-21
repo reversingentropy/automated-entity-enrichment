@@ -7,8 +7,13 @@ on:
     # four clocks: separately, a late Job 2 and an on-time Job 3 overlapped,
     # and a night's entities waited a day to be resolved.
     - cron: '0 16 * * *'
-    ## 04:00 UTC = noon Singapore. Second run of the day, same chain. Stopping for now.
-    #- cron: '0 4 * * *'
+    # 04:00 UTC = noon Singapore. Second run of the day, same chain: what the
+    # midnight run left behind is tried again half a day later instead of a
+    # whole day. Gemini answering "model busy" is what fails runs now: in
+    # December 2026, 49% of requests; no night hit the daily allowance, so a
+    # second run has room. Off from 11 Oct 2026, when the allowance ran out
+    # on 11 of October's nights. No email: that step is midnight only.
+    - cron: '0 4 * * *'
   workflow_dispatch:
 
 # Shared with the single-job workflows, so a manual run waits for the night's.
@@ -71,7 +76,7 @@ jobs:
         run: uv run python -m src.job3_resolution
 
       # One description addition per record from all its articles
-      # (docs/descriptions.md); a few records a night, within Flash's allowance.
+      # (docs/descriptions.md); a few records a run, within Flash's allowance.
       - name: Combine descriptions
         id: combine
         if: ${{ !cancelled() }}

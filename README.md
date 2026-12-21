@@ -150,7 +150,7 @@ workflow declares `environment: automated-tte-enrichment`; without that line
 does not read `.env`. Scheduled workflows fire from the
 default branch only, hours late under load, and are disabled after 60 days of
 inactivity. So the jobs run one after another in a single workflow,
-`nightly.yml`, at midnight Singapore time: on separate clocks, a late Job 2
+`nightly.yml`, at midnight and noon Singapore time: on separate clocks, a late Job 2
 overlapped Job 3 and a night's entities waited a day. Job 0 is the exception:
 `job0_ingest.yml` collects articles every two hours, because a feed lists only
 its newest 20 to 50 items and twice a day missed what came out in between. Each
@@ -239,7 +239,7 @@ funnel, regenerated with `python -m src.export --numbers`.
 
 | Stage | State |
 |---|---|
-| 1. Relevance | nightly (midnight SGT; articles collected every two hours from five outlets, about 120 a day); 324 of 7,173 live articles relevant |
+| 1. Relevance | nightly (midnight and noon SGT; articles collected every two hours from five outlets, about 120 a day); 324 of 7,173 live articles relevant |
 | 2. Extraction | nightly; 650 entities from the live articles |
 | 3. Resolution | nightly; all 650 resolved (205 matched, 143 of them with a change; 441 new; 2 unsure) |
 | TTE loader | first step of each run, for any new dump uploaded; 52,437 records from TTE-DELTA_20260901 |

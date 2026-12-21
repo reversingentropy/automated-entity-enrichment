@@ -10,7 +10,7 @@ file an issue against it.
 
 | Component | What it is | Talks to |
 |---|---|---|
-| GitHub Actions | ingestion every two hours (`job0_ingest.yml`); one nightly workflow at midnight SGT: the TTE load, the three jobs, the publish and the reviewers' email in sequence (the single-job workflows run by hand) | Supabase (`service_role`), Gemini |
+| GitHub Actions | ingestion every two hours (`job0_ingest.yml`); one nightly workflow at midnight SGT and again at noon: the TTE load, the three jobs, the publish and (midnight only) the reviewers' email in sequence (the single-job workflows run by hand) | Supabase (`service_role`), Gemini |
 | Supabase Postgres | 14 tables, RLS on all of them; until `sql/17`, a policy and a grant from before this repository let the page's key read `article` | everything |
 | Supabase Storage | 2 private buckets. `desk` is created by `sql/11`; `tte-imports` is **not provisioned by any script here** -- it's a bare constant in `src/load_tte/source.py` and has to be created by hand in the dashboard | load_tte (write), desk page (read) |
 | Supabase Auth | reviewer accounts, made on the sign-in screen and approved by the admin (`sql/20`), or made by command already approved. Sign-up is a dashboard switch (Authentication, "Allow new users to sign up"), not something the SQL can set; before `sql/20` every signed-in account was a reviewer, so the switch goes on only after `sql/20` has run | the desk page |
@@ -29,7 +29,7 @@ file an issue against it.
  │ GitHub Actions -- cron (UTC), secrets from the                      │
  │ "automated-tte-enrichment" Environment                              │
  │                                                                      │
- │  nightly.yml, 16:00 UTC (midnight SGT), one after another:           │
+ │  nightly.yml, 16:00 and 04:00 UTC (midnight, noon SGT), in turn:     │
  │  load_tte ──▶ (then, below:)                                         │
  │  job1_relevance ──▶ job2_extraction ──▶ job3_resolution ──▶ publish  │
  │        │                        │                        │          │
