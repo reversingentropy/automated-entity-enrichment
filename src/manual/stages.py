@@ -6,35 +6,10 @@ each entity was shown, which the answer is checked against. An import reads that
 by then, and writes only what is still waiting: anything the nightly run did in between is left as it did it.
 """
 
-import time
-from urllib.parse import urlparse
-
-from pydantic import BaseModel
-
 from src.manual.clipboard import shape
-from src.shared.models import (ExtractedEntity, ExtractionResponse, RelevanceResponse, ResolutionResponse,
-                               ResolutionResult)
+from src.shared.models import (ExtractionBatch, ExtractionResponse, RelevanceResponse, ResolutionBatch,
+                               ResolutionResponse)
 from src.shared.supabase_client import column_exists, get_client
-
-PAUSE = 10   # seconds between two pages from one site: what the papers' robots.txt asks
-
-
-class ArticleEntities(BaseModel):
-    article_id: int
-    entities: list[ExtractedEntity]
-
-
-class ExtractionBatch(BaseModel):
-    articles: list[ArticleEntities]
-
-
-class ArticleResolutions(BaseModel):
-    article_id: int
-    resolutions: list[ResolutionResult]
-
-
-class ResolutionBatch(BaseModel):
-    articles: list[ArticleResolutions]
 
 
 def still(table: str, ids: list, column: str, value) -> set:
@@ -92,60 +67,36 @@ def relevance_import(text: str, sent: dict, model: str, dry_run: bool, parse) ->
 
 # ---- extraction ---------------------------------------------------------------------------------
 
-EXTRACTION_BATCH = """
-
----
-
-This time there is not one article but {n}, below, each headed "=== ARTICLE <number> ===". Do everything above for
-each article on its own: an entity belongs to the article it was found in, its evidence is a sentence copied from
-that article, and each article's dates are read against its own "Published" line.
-
-Answer with one JSON object that groups the entities by article:
-{{"articles": [{{"article_id": <the number after ARTICLE>, "entities": [ ...each exactly as in the output format above... ]}}]}}
-Give every article an entry, with "entities": [] when it has none.
-"""
-
-
 def extraction_export(limit: int | None) -> tuple[str, dict, str] | None:
+    """Every article waiting, in one prompt: the nightly job's batch prompt (Job 2), whatever the count."""
     from src.job2_extraction.fetch import MAX_ATTEMPTS, fetch_unextracted_articles
-    from src.job2_extraction.prompt import load_prompt
-    from src.job2_extraction.scraper import ScrapeError, scrape
+    from src.job2_extraction.prompt import render_batch
+    from src.job2_extraction.scraper import ScrapeError, scrape_politely
     from src.job2_extraction.update import record_fetch_failure
     articles = fetch_unextracted_articles(limit=limit)
     if not articles:
         print("Nothing waiting for extraction.")
         return None
-    blocks, sent, unread, last = [], [], [], {}
+    read, unread, last = [], [], {}
     for n, a in enumerate(articles, 1):
         text = a.get("text")
         if not text:
-            host = urlparse(a["url"]).netloc
-            wait = last.get(host, 0) + PAUSE - time.monotonic()
-            if wait > 0:
-                time.sleep(wait)
             print(f"  reading {n}/{len(articles)}: {a['url'][:90]}", flush=True)
             try:
-                text = scrape(a["url"])
+                text = scrape_politely(a["url"], last)
             except ScrapeError as exc:
                 # As Job 2 does: counted on the row, and given up after MAX_ATTEMPTS.
                 record_fetch_failure(a["id"], a.get("fetch_attempts") or 0, str(exc))
                 unread.append(a["id"])
                 continue
-            finally:
-                last[host] = time.monotonic()
-        when = f"Published: {str(a['pubDate'])[:10]}\n" if a.get("pubDate") else ""
-        blocks.append(f"=== ARTICLE {a['id']} ===\n{when}{a.get('title') or ''}\n\n{text}\n")
-        sent.append(a["id"])
-    if not sent:
+        read.append({**a, "text": text})
+    if not read:
         if unread:
             print(f"Nothing to export: {len(unread)} waiting, none could be read (counted, as Job 2 counts them; "
                   f"given up after {MAX_ATTEMPTS}).")
         return None
-    instructions = load_prompt().rstrip()
-    if instructions.endswith("Article:"):
-        instructions = instructions[:-len("Article:")].rstrip()
-    prompt = (instructions + EXTRACTION_BATCH.format(n=len(sent)) + "\n" + "\n".join(blocks)
-              + "\n" + shape(ExtractionBatch))
+    prompt = render_batch(read) + "\n" + shape(ExtractionBatch)
+    sent = [a["id"] for a in read]
     note = f"{len(sent)} relevant articles, their text read just now"
     if unread:
         note += f"; {len(unread)} could not be read (counted, as Job 2 counts them; given up after {MAX_ATTEMPTS})"
@@ -182,34 +133,19 @@ def extraction_import(text: str, sent: dict, model: str, dry_run: bool, parse) -
 
 # ---- matching -----------------------------------------------------------------------------------
 
-MATCHING_BATCH = """
-
-==================================================
-THIS TIME: SEVERAL ARTICLES
-==================================================
-
-The entities above come from {n} articles; each carries its "article_id". Resolve every entity exactly as
-described, against its own candidates only, and group the answer by article:
-{{"articles": [{{"article_id": <article_id>, "resolutions": [ ...each exactly as in OUTPUT FORMAT above... ]}}]}}
-Give every article an entry, with "resolutions": [] when every entity in it is simply new.
-"""
-
-
 def matching_export(limit: int | None) -> tuple[str, dict, str] | None:
-    import json
     from src.job3_resolution.candidates import candidates_for
     from src.job3_resolution.fetch import fetch_unresolved
-    from src.job3_resolution.prompt import build_entity_block, load_prompt
+    from src.job3_resolution.prompt import build_entity_block, render_batch
     articles = fetch_unresolved(limit_articles=limit)
     if not articles:
         return None
-    blocks, candidates = [], {}
+    blocks, candidates = {}, {}
     for a in articles:
         for e in a["entities"]:
             candidates[e["id"]] = candidates_for(e, a.get("year"))
-            blocks.append({"article_id": a["article_id"], **build_entity_block(e, candidates[e["id"]], a["title"])})
-    prompt = (load_prompt().replace("{article_entities}", json.dumps(blocks, ensure_ascii=False, indent=2))
-              + MATCHING_BATCH.format(n=len(articles)) + "\n" + shape(ResolutionBatch))
+            blocks.setdefault(a["article_id"], []).append(build_entity_block(e, candidates[e["id"]], a["title"]))
+    prompt = render_batch(blocks) + "\n" + shape(ResolutionBatch)
     entities = sum(len(a["entities"]) for a in articles)
     return (prompt, {"articles": articles, "candidates": {str(k): v for k, v in candidates.items()}},
             f"{entities} entities from {len(articles)} articles, each with the records it could be")

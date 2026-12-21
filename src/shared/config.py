@@ -26,6 +26,8 @@ class Relevance(_Job):
 
 
 class Extraction(_Job):
+    target_requests: int = Field(gt=0)
+    max_articles_per_request: int = Field(gt=0)
     seconds_between_articles: int = Field(ge=0)
 
 

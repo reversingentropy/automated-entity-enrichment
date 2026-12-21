@@ -8,9 +8,13 @@ no per-site handling is needed yet.
 """
 
 import re
+import time
+from urllib.parse import urlparse
 
 import httpx
 from bs4 import BeautifulSoup
+
+PAUSE = 10   # seconds between two pages from one site: what the papers' robots.txt asks
 
 # Sites serve a stripped page to clients that look like bots.
 HEADERS = {
@@ -72,6 +76,22 @@ def scrape(url: str) -> str:
             f"(minimum {minimum_for(text)}) -- likely a paywall or error page"
         )
     return text
+
+
+def scrape_politely(url: str, last: dict[str, float]) -> str:
+    """
+    scrape(url), first waiting until PAUSE seconds have passed since the last
+    page read from the same site. `last` holds when each site was last read;
+    the caller keeps one for the whole run.
+    """
+    host = urlparse(url).netloc
+    wait = last.get(host, float("-inf")) + PAUSE - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    try:
+        return scrape(url)
+    finally:
+        last[host] = time.monotonic()
 
 
 def text_from(html: str) -> str:

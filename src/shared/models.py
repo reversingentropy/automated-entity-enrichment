@@ -63,6 +63,18 @@ class ExtractionResponse(BaseModel):
     entities: list[ExtractedEntity]
 
 
+# Several articles in one request: the same entities, grouped by the article
+# they were found in (src/job2_extraction/prompt.py, render_batch).
+
+class ArticleEntities(BaseModel):
+    article_id: int
+    entities: list[ExtractedEntity]
+
+
+class ExtractionBatch(BaseModel):
+    articles: list[ArticleEntities]
+
+
 # --- Job 3: entity resolution ---------------------------------------------
 # prompts/resolution.txt returns a single object per article entity.
 
@@ -120,3 +132,15 @@ class ResolutionResponse(BaseModel):
     """
 
     resolutions: list[ResolutionResult]
+
+
+# Several articles in one request: the same resolutions, grouped by the article
+# their entities came from (src/job3_resolution/prompt.py, render_batch).
+
+class ArticleResolutions(BaseModel):
+    article_id: int
+    resolutions: list[ResolutionResult]
+
+
+class ResolutionBatch(BaseModel):
+    articles: list[ArticleResolutions]

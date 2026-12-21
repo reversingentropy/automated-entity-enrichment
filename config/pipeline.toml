@@ -22,19 +22,36 @@ batch_size = 100
 seconds_between_batches = 15
 
 [extraction]
-# One request per article
 models = ["gemini-helium", "gemini-4-hydrogen","gemini-3.8-flash"]
 thinking = "high"
-seconds_between_articles = 5
+# Articles per request. While no more than target_requests articles wait, each
+# has a request to itself. A longer queue is shared out over target_requests
+# requests, at most max_articles_per_request in each, and past that it takes
+# more requests: 3 waiting is 3 requests of 1, 12 is 4 of 3, 40 is 8 of 5.
+# Five to a request, tested 21 Dec 2026 (docs/design.md): the same entities
+# and fields as one at a time, no article mixed with another, but
+# descriptions 27% shorter. So a quiet night keeps one to a request.
+target_requests = 5
+max_articles_per_request = 5
+# The pause between two requests guards Gemini's per-minute limit. In 14
+# nightly runs, 7-20 Dec 2026, all 23 retries were 503 "model busy", none the
+# per-minute limit; if it is hit, the client waits as long as Gemini asks.
+# Was 5.
+seconds_between_articles = 1
 
 [resolution]
 # The highest-stakes judgement: a wrong match corrupts an authority record.
 models = ["gemini-helium", "gemini-4-hydrogen","gemini-3.8-flash"]
 thinking = "high"
-seconds_between_articles = 5
-# Articles per request. One keeps each decision in a small context; raise it
-# only for a backfill.
-articles_per_request = 1
+# As for extraction. Was 5.
+seconds_between_articles = 1
+# Articles per request. The answer comes back grouped by article and is
+# matched to each article's own entities. Tested 21 Dec 2026 on 77 labelled
+# names from 46 articles (docs/design.md): 10, 23 and all 46 articles to a
+# request made the same 76 right decisions as one at a time, with no pattern
+# by size in the field changes. 23 keeps a request well inside the five
+# minutes (all 46 took 76 seconds) and a failure holds back fewer articles.
+articles_per_request = 23
 
 [combine]
 # One description addition per record from all its articles (docs/descriptions.md):

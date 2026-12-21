@@ -157,6 +157,8 @@ def test_a_model_chain_falls_through_on_quota_only():
 
 
 def test_the_settings_file_loads_and_a_misspelt_setting_stops_the_run(tmp_path):
+    import re
+
     import pytest
     from pydantic import ValidationError
 
@@ -165,7 +167,7 @@ def test_the_settings_file_loads_and_a_misspelt_setting_stops_the_run(tmp_path):
     s = load()
     assert s.resolution.models and s.relevance.batch_size > 0 and s.extraction.thinking
     for broken in (PATH.read_text().replace("batch_size", "batchsize"),       # misspelt
-                   PATH.read_text().replace("articles_per_request = 1", ""),  # missing
+                   re.sub(r"(?m)^articles_per_request = \d+", "", PATH.read_text()),  # missing
                    PATH.read_text().replace('thinking = "high"', 'thinking = "hihg"', 1)):
         bad = tmp_path / "pipeline.toml"
         bad.write_text(broken)

@@ -23,8 +23,9 @@ those three, or kept as reference.
 | `tte/field_rules.txt` | **not sent** | 35 kB | human reference |
 
 Relevance is a tiny prompt over many items; extraction and resolution are large
-prompts over one item each. That asymmetry is why batching transforms Job 1 and
-barely helps the others.
+prompts over one item each. That asymmetry is why batching transforms Job 1.
+Extraction batches only when a queue builds up, five articles at most (Job 2
+below); resolution sends up to 23 articles a request (Job 3 below).
 
 Placeholders are filled at load by `src/shared/field_rules.py`, so both jobs
 share one definition of what a field means.
@@ -68,8 +69,8 @@ python -m src.job2_extraction
 python -m src.job2_extraction --limit 3 --dry-run
 ```
 
-For each relevant, unprocessed article, one at a time: read the page, extract
-entities, write them, mark processed. The text lives in memory for the seconds
+For each relevant, unprocessed article: read the page, extract entities, write
+them, mark processed. The text lives in memory for the seconds
 between the fetch and the write and is never stored: the table keeps what was
 extracted, not what was read. Only the two or three articles a night that
 passed relevance are fetched at all (week to 26 October 2026: 18 of 855).
@@ -92,6 +93,38 @@ footnotes the rest, because the first reviewer met a card for the university
 that granted a degree before the man who received it. Required in the schema
 so the API fills it; `sql/10_role.sql` stores it; rows from before are null
 and the deck falls back to the headline.
+
+**Several articles to a request only when a queue builds up.** While five or
+fewer wait, each has a request to itself. A longer queue is shared out over
+five requests, at most five articles in each, and past that takes more: 12
+waiting is 4 requests of 3, 40 is 8 of 5 (`target_requests` and
+`max_articles_per_request` in `config/pipeline.toml`). The answer comes back
+grouped by article id; an id that was not sent is dropped, and an article the
+answer leaves out stays queued. Pages from the same site are read 10 seconds
+apart, as the papers' robots.txt asks, since a request of five reads five
+pages back to back. The manual AI Studio export (`python -m src.manual
+extraction export`) sends the same prompt with every waiting article in it.
+
+The rule comes from one test, 21 December 2026: five articles (two stories,
+the Megaspeed investigation and the My Legacy portal, in Malay and Tamil)
+sent in one request and one at a time, on the same model. Five to a request
+found the same entities in four of the five articles; in the fifth it found
+one the single run missed (Alice Huang, whom the nightly run had also found).
+Every entity both found got the same set of fields. No article was mixed
+with another: every evidence sentence came from its own article. The cost was
+detail: descriptions were 27% shorter, shorter in all five articles, and real
+facts were left out (Megaspeed's police and customs investigation since
+February 2025). Hence one to a request while the queue is short. The batch
+prompt now asks for descriptions as full as for one article alone; that line
+came after the test and is not yet measured. One run each way, wording varies
+between runs anyway, and there was no English or Chinese article in the set.
+
+A batch cannot go much beyond ten. An extraction answer is long, about 4,000
+characters an article in the test, so a hundred articles would be an answer
+of some 400,000 characters. A single article took 27 to 47 seconds on calm
+nights, so a hundred would run far past the five-minute limit on a request;
+and the manual export warns above fifteen that AI Studio may stop before the
+end of the answer.
 
 Not storing text has one cost: re-extracting after a prompt change means
 fetching the pages again, and a page that has rotted or gone behind a paywall
@@ -129,13 +162,37 @@ python -m src.job3_resolution
 python -m src.job3_resolution --limit 2 --dry-run
 ```
 
-Takes the entities from one article, retrieves candidates for each via
+Takes the entities from each article, retrieves candidates for each via
 `match_entities`, and asks Gemini which correspond to existing records.
 
 **Batched per article, not per entity.** Entities from the same article are
 mutually informative, since a person who chairs an organisation that also matched
 is evidence for both, and one combined call is far cheaper. Measured on a
 10-entity article: one request at ~5.5k tokens versus ten requests at ~21k.
+
+**Up to 23 articles to a request.** The answer comes back grouped by article
+id and each group is matched to that article's own entities. Matching by name
+across the whole request, which `articles_per_request` once did, loses an
+answer whenever two articles name the same person, and the same story in
+several papers on one night makes that common: the second one's answer was
+dropped as a repeat and its entity shown as new. An article the answer leaves
+out stays unresolved for the next run.
+
+The size comes from one test, 21 December 2026. 77 names from 46 resolved
+nightly articles, about 19 in each language and weighted toward articles with
+a "create new" or a flag, were labelled by hand against the top 15 records
+the search finds. The same 46 were then resolved 10, 23 and 46 to a request
+in AI Studio, and 46 in one request through the API on `gemini-helium`. Every
+run made the same 76 right decisions as the answers already stored; the 77th
+could not be reached by any (below). The field changes on the 33 right
+matches varied with no pattern by size: 33 at 10, 45 at 23, 36 at 46, 46
+stored. The API run at 46 also returned ten field names with the JSON around
+them run into the name (`Affiliations(groupName)','strategy':'APPEND`), which
+the field check drops; the AI Studio runs had none. So quality set no limit
+up to 46; 23 is chosen because the 46-article request took 76 seconds against
+a five-minute limit and a failed request holds back every article in it. One
+run per size, and 77 names: no errors means fewer than about 4 in 100, not
+none.
 
 Resolving *everything* in a single request was measured too, since identity is
 a sparse judgment that batches well in principle: 166 entities and their
@@ -412,7 +469,17 @@ Over 73 confirmed matches the right record was first by name in 68, second in
 2, fourth in 2, sixth in 1, never deeper, so fetching eight *records* finds
 all 73 and the five sent to the resolver keep all 73 after the field re-rank;
 replayed over every nightly entity the deeper fetch sends 2.73 → 3.11
-candidates per entity, about 350 tokens a night. And the review closes the
+candidates per entity, about 350 tokens a night. Re-measured on 21 December
+2026 with the search as it now is: over 164 matches a person had confirmed
+(the jev audit and the October desk prototype) the right record was first in
+163 and second in 1, and over the 77 hand-labelled names of the resolution
+test (Job 3) every right record the search could reach was first. The one it
+could not reach, the SGH Emergency and National Neuroscience Institute
+building, was extracted as a FACILITY while TTE files Singapore General
+Hospital as an ORGANISATION; the search keeps to the entity's type, so no
+number of candidates would have found it. All of these are matches someone
+had already been shown, so they cannot count a right record the search ranks
+below fifteen. And the review closes the
 gap: a Chinese name confirmed against an English record is asked as a
 change, and once the reviewer accepts it goes on the approved-changes sheet
 as TTE's ENGtoCHI link for the cataloguer to add, after which the next Zaobao article matches on it directly. The desk also refuses a
@@ -437,8 +504,8 @@ holds one model:
 | Job | Requests | Model |
 |---|---|---|
 | Relevance | one a night (100 articles a request) | `gemini-3.8-flash` |
-| Extraction | one per relevant article | `gemini-3.8-flash` |
-| Resolution | one per article | `gemini-3.5-flash-lite` |
+| Extraction | one per relevant article; up to 5 per request when more than 5 wait | `gemini-3.8-flash` |
+| Resolution | up to 23 articles per request | `gemini-3.5-flash-lite` |
 
 The full Flash models allow 20 requests a day, Flash Lite 500. Relevance and
 extraction share the one Flash model's 20, which a normal night (one

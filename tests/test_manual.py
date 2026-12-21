@@ -75,7 +75,7 @@ def test_extraction_reads_each_page_politely_and_writes_each_answered_article(db
                 {"id": 3, "url": "https://example.sg/gone", "title": "Gone", "fetch_attempts": 1}]
     monkeypatch.setattr(fetch, "fetch_unextracted_articles", lambda limit=None: articles)
     pauses = []
-    monkeypatch.setattr(stages.time, "sleep", pauses.append)
+    monkeypatch.setattr(scraper.time, "sleep", pauses.append)
 
     def scrape(url):
         if "gone" in url:

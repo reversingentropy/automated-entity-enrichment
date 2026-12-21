@@ -8,6 +8,11 @@ write the decisions to candidate_matches as proposals.
 Nothing mutates the `entities` table. Resolutions are proposals; people
 decide them on the review desk.
 
+Several articles go in one request (config/pipeline.toml, [resolution]). The
+answer comes back grouped by article and is matched to each article's own
+entities, so two articles naming the same person each keep their answer. An
+article missing from the answer stays unresolved for the next run.
+
   python -m src.job3_resolution                      # full run (what CI does)
   python -m src.job3_resolution --limit 2 --dry-run  # no writes
   python -m src.job3_resolution --limit 2            # resolve 2 articles
@@ -21,11 +26,48 @@ from tqdm import tqdm
 
 from src.job3_resolution.candidates import candidates_for
 from src.job3_resolution.fetch import fetch_unresolved
-from src.job3_resolution.prompt import build_entity_block, resolve
+from src.job3_resolution.prompt import build_entity_block, resolve, resolve_batch
 from src.job3_resolution.update import build_rows, save
 from src.shared import gemini_client
 from src.shared.config import SETTINGS
 from src.shared.supabase_client import column_exists
+
+
+def write(article: dict, response, candidates_by_id: dict, dry_run: bool, say, counts: dict) -> bool:
+    """One article's answer, turned into proposals and written. False if the write failed."""
+    entities = article["entities"]
+    rows = build_rows(response, entities, {e["id"]: candidates_by_id[e["id"]] for e in entities})
+    if column_exists("candidate_matches", "resolution_model"):
+        for row in rows:
+            row["resolution_model"] = gemini_client.LAST_MODEL
+    decided = {r["extracted_id"] for r in rows if r["resolution_action"] != "CREATE_NEW"}
+
+    for entity in entities:
+        row = next((r for r in rows if r["extracted_id"] == entity["id"]), None)
+        n = len(candidates_by_id[entity["id"]])
+        if row is None or row["resolution_action"] == "CREATE_NEW":
+            say(f"    CREATE_NEW        {entity['entity_name'][:34]}  ({n} candidates seen)")
+        else:
+            target = row["matched_uid"] or "-"
+            say(f"    {row['resolution_action']:<17} {entity['entity_name'][:34]}"
+                f"  -> {target}  [{row['confidence']}]")
+            say(f"        {row['reasoning'][:96]}")
+
+    if dry_run:
+        say(f"    Dry run: would write {len(rows)} resolution(s).")
+    else:
+        try:
+            save([e["id"] for e in entities], rows)
+        except Exception as exc:
+            say(f"    Write failed, leaving unresolved: {exc}")
+            return False
+        say(f"    Wrote {len(rows)} resolution(s), marked {len(entities)} resolved.")
+
+    counts["resolved"] += len(entities)
+    counts["matched"] += sum(1 for r in rows if r["resolution_action"] == "MATCH_AND_UPDATE")
+    counts["flagged"] += sum(1 for r in rows if r["resolution_action"] not in ("MATCH_AND_UPDATE", "CREATE_NEW"))
+    counts["created"] += len(entities) - len(decided)
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -67,80 +109,60 @@ def main(argv: list[str] | None = None) -> int:
           f"{len(articles)} article(s)."
           + (" [DRY RUN -- nothing will be written]" if args.dry_run else ""))
 
-    resolved = matched = flagged = created = failed = 0
+    counts = {"resolved": 0, "matched": 0, "flagged": 0, "created": 0}
+    failed = 0
 
-    batches = [articles[i:i + SETTINGS.resolution.articles_per_request]
-               for i in range(0, len(articles), SETTINGS.resolution.articles_per_request)]
+    size = SETTINGS.resolution.articles_per_request
+    batches = [articles[i:i + size] for i in range(0, len(articles), size)]
 
-    bar = tqdm(batches, unit="batch", disable=None,
+    bar = tqdm(batches, unit="request", disable=None,
                bar_format="{n_fmt}/{total_fmt} |{bar}| {percentage:3.0f}% · {remaining} left")
 
     for index, batch in enumerate(bar, start=1):
         entities = [e for article in batch for e in article["entities"]]
-        titles = {e["id"]: a["title"] for a in batch for e in a["entities"]}
-        years = {e["id"]: a.get("year") for a in batch for e in a["entities"]}
-
         if len(batch) == 1:
             bar.write(f"[{index}/{len(batches)}] article {batch[0]['article_id']}: "
                       f"{batch[0]['title'][:56]} ({len(entities)} entities)")
         else:
             bar.write(f"[{index}/{len(batches)}] {len(batch)} articles, "
-                      f"{len(entities)} entities")
+                      f"{len(entities)} entities, in one request")
 
         try:
-            candidates_by_id = {e["id"]: candidates_for(e, years.get(e["id"]))
-                                for e in entities}
+            candidates_by_id = {e["id"]: candidates_for(e, a.get("year"))
+                                for a in batch for e in a["entities"]}
         except Exception as exc:
             bar.write(f"  Candidate retrieval failed, leaving unresolved: {exc}")
-            failed += 1
+            failed += len(batch)
             continue
 
-        blocks = [build_entity_block(e, candidates_by_id[e["id"]], titles[e["id"]])
-                  for e in entities]
-
+        blocks = {a["article_id"]: [build_entity_block(e, candidates_by_id[e["id"]], a["title"])
+                                    for e in a["entities"]] for a in batch}
         try:
-            response = resolve(blocks)
+            if len(batch) == 1:
+                answers = {batch[0]["article_id"]: resolve(blocks[batch[0]["article_id"]])}
+            else:
+                answers = resolve_batch(blocks)
         except Exception as exc:
-            bar.write(f"  Resolution failed, leaving unresolved: {exc}")
-            failed += 1
+            bar.write(f"  Resolution failed, leaving {len(batch)} article(s) unresolved: {exc}")
+            failed += len(batch)
             continue
 
-        rows = build_rows(response, entities, candidates_by_id)
-        if column_exists("candidate_matches", "resolution_model"):
-            for row in rows:
-                row["resolution_model"] = gemini_client.LAST_MODEL
-        decided = {r["extracted_id"] for r in rows}
-
-        for entity in entities:
-            row = next((r for r in rows if r["extracted_id"] == entity["id"]), None)
-            n = len(candidates_by_id[entity["id"]])
-            if row is None:
-                bar.write(f"    CREATE_NEW        {entity['entity_name'][:34]}  ({n} candidates seen)")
-            else:
-                target = row["matched_uid"] or "-"
-                bar.write(f"    {row['resolution_action']:<17} {entity['entity_name'][:34]}"
-                          f"  -> {target}  [{row['confidence']}]")
-                bar.write(f"        {row['reasoning'][:96]}")
-
-        if args.dry_run:
-            bar.write(f"  Dry run: would write {len(rows)} resolution(s).")
-        else:
-            try:
-                save([e["id"] for e in entities], rows)
-            except Exception as exc:
-                bar.write(f"  Write failed, leaving unresolved: {exc}")
+        for article in batch:
+            if len(batch) > 1:
+                bar.write(f"  article {article['article_id']}: {article['title'][:56]} "
+                          f"({len(article['entities'])} entities)")
+            if article["article_id"] not in answers:
+                bar.write("    not in the answer, left unresolved for the next run")
                 failed += 1
                 continue
-            bar.write(f"  Wrote {len(rows)} resolution(s), marked {len(entities)} resolved.")
-
-        resolved += len(entities)
-        matched += sum(1 for r in rows if r["resolution_action"] == "MATCH_AND_UPDATE")
-        flagged += sum(1 for r in rows if r["resolution_action"] != "MATCH_AND_UPDATE")
-        created += len(entities) - len(decided)
+            if not write(article, answers[article["article_id"]], candidates_by_id,
+                         args.dry_run, bar.write, counts):
+                failed += 1
 
         if index < len(batches):
             time.sleep(SETTINGS.resolution.seconds_between_articles)
 
+    resolved, matched, flagged, created = (counts[k] for k in ("resolved", "matched", "flagged", "created"))
     verb = "Would resolve" if args.dry_run else "Resolved"
     print(f"\n{verb} {resolved}/{total_entities} entit(ies): "
           f"{matched} matched, {flagged} flagged, {created} new.")
