@@ -7,17 +7,17 @@
 <!-- Chinese and Tamil, the same on every PC: each listed after the system fonts, so English text never uses them,
      and the browser fetches only the parts of each font a page's characters need. Blocked, the PC's own fonts are used as before. -->
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&family=Noto+Sans+SC:wght@400..700&family=Noto+Sans+Tamil:wght@400..700&family=Noto+Serif+SC:wght@400..600&family=Noto+Serif+Tamil:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&family=Lora:ital,wght@0,400..700;1,400..600&family=Noto+Sans+SC:wght@400..700&family=Noto+Sans+Tamil:wght@400..700&family=Noto+Serif+SC:wght@400..600&family=Noto+Serif+Tamil:wght@400..600&display=swap">
 <style>
   :root{
-    --bg:#F4F1EA; --ink:#1C2333; --ink2:#47506A; --ink3:#66708A; --line:#DDD8CB;
-    --accent:#2F5BEA; --accent-bg:#E8EEFF;
-    --paper:#FFFFFF; --news:#F3EFE5; --news-ink:#1F1B16; --news-soft:#5A5248; --rule:#E6E1D4;
-    --tick:#2E7A4A; --cross:#B3322B; --add:#1F6B3F; --add-bg:#E3F2E6; --del:#9A3B32; --del-bg:#F8E1DE;
-    --go:#1F7A46; --no:#C2352D; --grey:#4F5864; --amber:#7A4E06; --amber-bg:#FBE8C8; --amber-line:#C98A1B;
+    --bg:#F5F0E8; --ink:#231F20; --ink2:#5A4F50; --ink3:#7A6E6F; --line:#DDD3C7;
+    --accent:#7C2D36; --accent-bg:#F4E6E7;
+    --paper:#FFFFFF; --news:#F2ECE1; --news-ink:#231D1A; --news-soft:#5E534A; --rule:#E5DCD0;
+    --tick:#2E7A4A; --cross:#C4342D; --add:#1F6B3F; --add-bg:#E3F2E6; --del:#9A3B32; --del-bg:#F8E1DE;
+    --go:#1F7A46; --no:#C4342D; --grey:#4F5864; --amber:#7A4E06; --amber-bg:#FBE8C8; --amber-line:#C98A1B;
   }
   *,*::before,*::after{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter","IBM Plex Sans",system-ui,-apple-system,"Segoe UI","Noto Sans Tamil","Noto Sans SC",sans-serif;-webkit-font-smoothing:antialiased}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI","Noto Sans Tamil","Noto Sans SC",sans-serif;-webkit-font-smoothing:antialiased}
   button,select,input,textarea{font:inherit}
   button{cursor:pointer}
   button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -71,8 +71,8 @@
   /* Tamil letters carry marks above and below the line: at the spacing set for English, lines crowd */
   :is(blockquote,.tr):lang(ta){line-height:1.75}
   .hl mark{font-size:inherit}
-  blockquote{margin:0;font:1.2rem/1.45 Newsreader,Georgia,"Times New Roman","Noto Serif Tamil","Noto Serif SC",serif;overflow-wrap:anywhere}
-  .tr{margin:.45rem 0 0;font:.98rem/1.45 Newsreader,Georgia,"Noto Serif Tamil","Noto Serif SC",serif;color:var(--news-soft);overflow-wrap:anywhere}
+  blockquote{margin:0;font:1.2rem/1.45 Lora,Georgia,"Times New Roman","Noto Serif Tamil","Noto Serif SC",serif;overflow-wrap:anywhere}
+  .tr{margin:.45rem 0 0;font:.98rem/1.45 Lora,Georgia,"Noto Serif Tamil","Noto Serif SC",serif;color:var(--news-soft);overflow-wrap:anywhere}
   mark{background:#FBDD6A;color:inherit;padding:0 .12em;border-radius:3px}
   mark.v{background:#BFE3C8;box-shadow:0 0 0 1px #2E7A4A inset}
   .pills{display:inline-flex;gap:.25rem;margin-left:.3rem;vertical-align:middle}
@@ -275,7 +275,7 @@
   .sname{display:grid} .sname small{color:var(--ink3);text-transform:capitalize}
   .srec,.swhen{color:var(--ink2);font-size:.92rem;overflow-wrap:anywhere}
   .pill{font-size:.76rem;font-weight:700;border-radius:999px;padding:.12rem .6rem;white-space:nowrap}
-  .pill.approved{background:#DCEBDD;color:#1F6B3F} .pill.created{background:#E8EEFF;color:#2F5BEA} .pill.uptodate{background:#EEEAE0;color:#47506A}
+  .pill.approved{background:#DCEBDD;color:#1F6B3F} .pill.created{background:var(--accent-bg);color:var(--accent)} .pill.uptodate{background:#EEEAE0;color:#5A4F50}
   .pill.discard,.pill.noworth{background:#F8E1DE;color:#9A3B32} .pill.keep{background:#FBE8C8;color:#7A4E06}
   .donebtn{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:.2rem .6rem;font-size:.82rem;font-weight:600;color:var(--ink)}
   .donebtn.on{background:var(--tick);border-color:var(--tick);color:#fff}
@@ -346,7 +346,7 @@
   .seg{display:inline-flex;background:#E9E5D9;border-radius:999px;padding:.2rem}
   .seg button{border:none;background:none;border-radius:999px;padding:.38rem 1rem;font-weight:650;color:var(--ink2)}
   .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,25,40,.18)}
-  .sample{margin:.2rem 0 .9rem;padding:.5rem .8rem;border-left:4px solid var(--accent);background:var(--accent-bg);color:#1c2f78;border-radius:0 8px 8px 0;font-size:.9rem}
+  .sample{margin:.2rem 0 .9rem;padding:.5rem .8rem;border-left:4px solid var(--accent);background:var(--accent-bg);color:#5A1F26;border-radius:0 8px 8px 0;font-size:.9rem}
   .an{padding:1.1rem 1.3rem;display:grid;gap:.85rem}
   .an+.an{border-top:1px solid var(--rule)}
   .an h3{margin:0;font-size:1.05rem}
@@ -447,17 +447,17 @@
   .sw{width:.8rem;height:.8rem;border-radius:3px;display:inline-block}
   /* home A: minimal, anchored in a calm paper card */
   .hm{max-width:34rem;margin:0 auto;padding:2.2rem 0 1.2rem;text-align:center}
-  .hm .hello{margin:0;font-size:1.95rem;line-height:1.2;font-weight:750;letter-spacing:-.022em;color:var(--ink)}
-  .hm .dayline{margin:.45rem auto 0;max-width:28rem;color:var(--ink2);font:italic 1.04rem/1.45 Newsreader,Georgia,"Noto Serif Tamil","Noto Serif SC",serif}
+  .hm .hello{margin:0;font:600 2rem/1.2 Lora,Georgia,"Noto Serif Tamil","Noto Serif SC",serif;letter-spacing:-.02em;color:var(--ink)}
+  .hm .dayline{margin:.45rem auto 0;max-width:28rem;color:var(--ink2);font:italic 1.04rem/1.45 Lora,Georgia,"Noto Serif Tamil","Noto Serif SC",serif}
   .hm .warnnote{margin:.8rem auto 0;display:inline-block;padding:.3rem .85rem;border-radius:999px;background:var(--amber-bg);color:var(--amber);font-size:.86rem;font-weight:600}
-  .hmcard{margin:1.75rem auto 0;padding:2rem 1.6rem 1.6rem;background:var(--paper);border:1px solid var(--rule);border-radius:20px;box-shadow:0 1px 2px rgba(20,25,40,.04),0 14px 36px rgba(20,25,40,.07)}
-  .hmnum{font-size:5.4rem;font-weight:750;line-height:.95;letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .hmcard{margin:1.75rem auto 0;padding:2rem 1.6rem 1.6rem;background:var(--paper);border:1px solid var(--rule);border-radius:20px;box-shadow:0 1px 2px rgba(35,31,32,.04),0 14px 36px rgba(35,31,32,.07)}
+  .hmnum{font:600 5.4rem/.95 Lora,Georgia,"Noto Serif Tamil","Noto Serif SC",serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:var(--ink)}
   .hmlab{margin:.55rem 0 .2rem;font-size:1.18rem;font-weight:650;color:var(--ink)}
   .hmsub{margin:0 0 1.5rem;color:var(--ink3);font-size:.93rem}
-  .cta{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;width:100%;max-width:20rem;margin:0 auto;padding:.92rem 1.4rem;border:0;border-radius:12px;background:var(--accent);color:#fff;text-align:center;box-shadow:0 6px 18px rgba(47,91,234,.25);transition:transform .12s ease,box-shadow .12s ease,filter .12s ease}
-  .cta:hover{transform:translateY(-1px);filter:brightness(1.05);box-shadow:0 10px 24px rgba(47,91,234,.32)}
+  .cta{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;width:100%;max-width:20rem;margin:0 auto;padding:.92rem 1.4rem;border:0;border-radius:12px;background:var(--accent);color:#fff;text-align:center;box-shadow:0 6px 18px rgba(124,45,54,.24);transition:transform .12s ease,box-shadow .12s ease,filter .12s ease}
+  .cta:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 10px 24px rgba(124,45,54,.32)}
   .cta:active{transform:translateY(0)}
-  .cta span{display:grid;gap:.1rem} .cta b{font-size:1.06rem;font-weight:700;letter-spacing:-.005em} .cta .arr{font-size:1.1rem;line-height:1;opacity:.9} .cta small{color:#DCE4FF;font-size:.84rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16rem}
+  .cta span{display:grid;gap:.1rem} .cta b{font-size:1.06rem;font-weight:700;letter-spacing:-.005em} .cta .arr{font-size:1.1rem;line-height:1;opacity:.9} .cta small{color:#F0DDE0;font-size:.84rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16rem}
   .chips{display:flex;justify-content:center;flex-wrap:wrap;gap:.45rem;margin:1.25rem 0 0}
   .chips button{border:1px solid var(--line);background:#FAF8F3;color:var(--ink2);border-radius:999px;padding:.34rem .85rem;font-size:.86rem;font-weight:500;transition:border-color .12s,background .12s,color .12s}
   .chips button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)} .chips b{color:var(--ink);font-weight:700;margin-left:.22rem}
@@ -504,8 +504,8 @@
   .evrec div{display:grid;grid-template-columns:9rem 1fr;gap:.6rem;overflow-wrap:anywhere}
   .evrec .k{color:var(--ink3);font-weight:600}
   .evext{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1rem;align-items:start}
-  .evtext{max-height:72vh;overflow:auto;white-space:pre-wrap;font:1.02rem/1.6 Newsreader,Georgia,"Noto Serif Tamil","Noto Serif SC",serif;padding:1rem 1.2rem;background:var(--news);color:var(--news-ink);border-radius:12px;border:1px solid var(--rule);overflow-wrap:anywhere}
-  .evtext h2{font:700 1.15rem/1.35 "Inter",system-ui,sans-serif;margin:0 0 .6rem;white-space:normal}
+  .evtext{max-height:72vh;overflow:auto;white-space:pre-wrap;font:1.02rem/1.6 Lora,Georgia,"Noto Serif Tamil","Noto Serif SC",serif;padding:1rem 1.2rem;background:var(--news);color:var(--news-ink);border-radius:12px;border:1px solid var(--rule);overflow-wrap:anywhere}
+  .evtext h2{font:700 1.15rem/1.35 "DM Sans",system-ui,sans-serif;margin:0 0 .6rem;white-space:normal}
   .evnames{display:grid;gap:.75rem}
   .evname{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:.8rem 1rem;display:grid;gap:.5rem}
   .evname .hint{margin:0;color:var(--ink3);font-size:.86rem}
