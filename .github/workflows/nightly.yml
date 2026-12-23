@@ -16,15 +16,42 @@ on:
     - cron: '0 4 * * *'
   workflow_dispatch:
 
-# Shared with the single-job workflows, so a manual run waits for the night's.
-concurrency:
-  group: pipeline
-  cancel-in-progress: false
-
+# Each job uses its own concurrency group: ingest shares `ingest` with
+# job0_ingest.yml so two RSS ingests never overlap, and run shares `pipeline`
+# with the single-job workflows so a manual run waits for the night's.
 jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ingest
+      cancel-in-progress: false
+    environment: automated-tte-enrichment
+    env:
+      PYTHONUNBUFFERED: "1"
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - run: uv sync --frozen --no-dev
+
+      - name: Job 0 - RSS ingestion
+        run: uv run python -m src.job0_ingest
+
   run:
+    needs: ingest
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 170
+    concurrency:
+      group: pipeline
+      cancel-in-progress: false
     environment: automated-tte-enrichment
     env:
       # Print each line as it happens. Buffered, a step stopped at its time
@@ -46,8 +73,8 @@ jobs:
       # Each step works its own queue, so a failure upstream does not stop the
       # rest: Job 3 still clears earlier nights' entities, and the deck still
       # publishes. The run is marked failed all the same.
-      # The RSS feeds are read every two hours by job0_ingest.yml, not here:
-      # twice a day, the feeds moved past articles before they were read.
+      # The RSS feeds are still read every two hours by job0_ingest.yml, and
+      # also run above in the `ingest` job whenever this workflow runs.
 
       # New TTE exports the team has uploaded to the tte-imports bucket are
       # loaded first, so tonight's matching uses them; only the matches they
@@ -90,7 +117,7 @@ jobs:
         run: uv run python -m src.export --publish
         env:
           # How each earlier step went, for the team page and the daily email.
-          PIPELINE_STEPS: "load=${{ steps.load.outcome }},relevance=${{ steps.relevance.outcome }},extraction=${{ steps.extraction.outcome }},resolution=${{ steps.resolution.outcome }},combine=${{ steps.combine.outcome }}"
+          PIPELINE_STEPS: "ingest=${{ needs.ingest.result }},load=${{ steps.load.outcome }},relevance=${{ steps.relevance.outcome }},extraction=${{ steps.extraction.outcome }},resolution=${{ steps.resolution.outcome }},combine=${{ steps.combine.outcome }}"
 
       # Once a day, after the midnight run: an email to each reviewer with
       # something to act on, and silence for everyone else. Mail settings are
@@ -100,7 +127,7 @@ jobs:
         timeout-minutes: 10
         run: uv run python -m src.export --notify
         env:
-          PIPELINE_STEPS: "load=${{ steps.load.outcome }},relevance=${{ steps.relevance.outcome }},extraction=${{ steps.extraction.outcome }},resolution=${{ steps.resolution.outcome }},combine=${{ steps.combine.outcome }},publish=${{ steps.publish.outcome }}"
+          PIPELINE_STEPS: "ingest=${{ needs.ingest.result }},load=${{ steps.load.outcome }},relevance=${{ steps.relevance.outcome }},extraction=${{ steps.extraction.outcome }},resolution=${{ steps.resolution.outcome }},combine=${{ steps.combine.outcome }},publish=${{ steps.publish.outcome }}"
           MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
           MAIL_PORT: ${{ secrets.MAIL_PORT }}
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
