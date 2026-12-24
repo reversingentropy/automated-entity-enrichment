@@ -219,6 +219,15 @@ Candidates come from `match_entities`, searched under both `entity_name` and
 measured max similarity falls 1.00 → 0.78 → 0.68 by rank and then flattens at
 0.62, so candidates beyond the fifth are no likelier to be correct.
 
+Two adjustments keep recall up without extra storage (`sql/04_match_entities.sql`):
+`ORGANISATION`, `FACILITY` and `LOCATION` are searched together as one type
+group (93 exact names appear under both `FACILITY` and `ORGANISATION` in TTE,
+and an extracted `ORGANISATION` "Snow City" previously returned zero hits
+against the `FACILITY` record `18773908`), while all other types remain strict.
+Scoring takes `greatest(similarity, word_similarity × 0.85)` when
+`word_similarity >= 0.70`, keeping the `0.30` floor and breaking ties by raw
+`similarity` so substring matches never outrank exact matches.
+
 Writes go to `candidate_matches` as *proposals*. Nothing mutates `entities`
 automatically; people decide them on the review desk.
 

@@ -354,8 +354,13 @@ it (`sql/04_match_entities.sql`, `src/job3_resolution/candidates.py`):
 
 - It searches under the article's name, and again under the English name if
   there is one.
+- For `ORGANISATION`, `FACILITY` and `LOCATION`, it searches all three types
+  together so a place or institution labelled differently by extraction and
+  TTE is still found. Other types stay strict.
 - It compares spelling, letter by letter. A score of 1.00 is the same
-  string. Names scoring under 0.30 are not returned.
+  string, and a strong substring match (`word_similarity >= 0.70`) is scored
+  at `× 0.85` with full-string similarity as the tie-breaker. Names scoring
+  under 0.30 are not returned.
 - A variant name found is replaced by its English record.
 - A record found only through the English name the model guessed is capped
   at 0.90 and marked, because the guess can be wrong.
