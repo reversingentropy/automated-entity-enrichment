@@ -33,20 +33,40 @@ language sql stable
 as $$
   with hits as (
     select e.uid, e.name, e.language, e.canonical_uid,
-           similarity(e.name, query_name) as sim
+           similarity(e.name, query_name) as raw_sim,
+           greatest(
+             similarity(e.name, query_name),
+             case
+               when word_similarity(query_name, e.name) >= 0.70
+               then word_similarity(query_name, e.name) * 0.85
+               else 0
+             end
+           )::real as sim
     from public.entities e
     where e.is_active
-      and (want_type is null or e.entity_type = want_type)
-      and e.name % query_name
-      and similarity(e.name, query_name) >= min_similarity
-    order by similarity(e.name, query_name) desc
+      and (
+        want_type is null
+        or (want_type in ('ORGANISATION', 'FACILITY', 'LOCATION')
+            and e.entity_type in ('ORGANISATION', 'FACILITY', 'LOCATION'))
+        or e.entity_type = want_type
+      )
+      and (e.name % query_name or query_name <% e.name)
+      and greatest(
+            similarity(e.name, query_name),
+            case
+              when word_similarity(query_name, e.name) >= 0.70
+              then word_similarity(query_name, e.name) * 0.85
+              else 0
+            end
+          ) >= min_similarity
+    order by sim desc, raw_sim desc
     limit match_count
   )
   select h.uid, h.name, h.language, h.sim,
          c.uid, c.name, c.entity_type, c.language, c.fields
   from hits h
   join public.entities c on c.uid = coalesce(h.canonical_uid, h.uid)
-  order by h.sim desc, c.name;
+  order by h.sim desc, h.raw_sim desc, c.name;
 $$;
 
 grant execute on function public.match_entities(text,int,text,real) to service_role;
