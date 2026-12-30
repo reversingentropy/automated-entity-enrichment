@@ -24,14 +24,13 @@ seconds_between_batches = 15
 [extraction]
 models = ["gemini-helium", "gemini-4-hydrogen","gemini-3.8-flash"]
 thinking = "high"
-# Articles per request. While no more than target_requests articles wait, each
-# has a request to itself. A longer queue is shared out over target_requests
-# requests, at most max_articles_per_request in each, and past that it takes
-# more requests: 3 waiting is 3 requests of 1, 12 is 4 of 3, 40 is 8 of 5.
+# Articles per request. Setting target_requests = 1 always packs up to
+# max_articles_per_request (5) into each request: 3 waiting is 1 request of 3,
+# 5 is 1 of 5, 12 is 3 requests (5, 5, 2), 40 is 8 of 5.
 # Five to a request, tested 21 Dec 2026 (docs/design.md): the same entities
 # and fields as one at a time, no article mixed with another, but
-# descriptions 27% shorter. So a quiet night keeps one to a request.
-target_requests = 5
+# descriptions 27% shorter.
+target_requests = 1
 max_articles_per_request = 5
 # The pause between two requests guards Gemini's per-minute limit. In 14
 # nightly runs, 7-20 Dec 2026, all 23 retries were 503 "model busy", none the
