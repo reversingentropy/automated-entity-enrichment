@@ -82,6 +82,9 @@
   .pills button small{font-size:.66rem;font-weight:700;margin-left:.2rem;opacity:.75}
   .join{display:flex;align-items:center;gap:.7rem;padding:.4rem 1.3rem;background:var(--paper);color:var(--ink3);font-size:.78rem;font-weight:750;letter-spacing:.1em;text-transform:uppercase;border-top:1px solid var(--rule)}
   .join::before,.join::after{content:"";flex:1;height:1px;background:var(--rule)}
+  .join.flag-join{background:var(--amber-bg);color:var(--amber);border-top-color:var(--amber-line)}
+  .join.flag-join::before,.join.flag-join::after{background:var(--amber-line);opacity:.55}
+  .whybox{margin:.45rem 0 0;padding:.55rem .75rem;border-left:3px solid var(--amber-line);background:#F7F5EF;color:var(--ink2);border-radius:0 8px 8px 0;font-size:.88rem;line-height:1.45}
   .side.tte{padding-top:.7rem}
   .name{margin:.1rem 0 .1rem;font-size:1.55rem;line-height:1.2;overflow-wrap:anywhere;letter-spacing:-.01em}
   .ident{margin:0 0 .75rem;color:var(--ink2);font-size:.98rem;overflow-wrap:anywhere}
@@ -701,7 +704,10 @@ function checks(c, o) {
   const rows = [];
   const nv = nameVerdict(c, o), otherType = o.rtype && o.rtype !== c.type;
   const romanised = !!o.romanised;
-  if (nv.k === "same") rows.push({ k: "ok", label: "✓ Name", text: esc(nv.a) + (normName(nv.a) === normName(nv.b) && nv.a === nv.b ? "" : " &nbsp;=&nbsp; " + esc(nv.b)) });
+  const unconfirmedFlag = !!(c.isFlag && !c.picked);
+  if (nv.k === "same") rows.push(unconfirmedFlag
+    ? { k: "none", label: "– Name", text: esc(nv.a) + (normName(nv.a) === normName(nv.b) && nv.a === nv.b ? "" : " &nbsp;=&nbsp; " + esc(nv.b)) }
+    : { k: "ok", label: "✓ Name", text: esc(nv.a) + (normName(nv.a) === normName(nv.b) && nv.a === nv.b ? "" : " &nbsp;=&nbsp; " + esc(nv.b)) });
   else if (nv.k === "part") rows.push({ k: "part", label: "~ Name", text: esc(nv.a) + " &nbsp;≈&nbsp; " + esc(nv.b) });
   else rows.push({ k: "bad", label: "✗ Name", text: esc(nv.a) + " &nbsp;≠&nbsp; " + esc(nv.b) });
   if (romanised) rows[0].sub = "Found through the model’s English spelling of the name, which is a guess.";
@@ -980,12 +986,13 @@ function who(c, st) {
   if (!o) return create(c, st);
   const nCh = rowsFor(c, o).length;
   const rows = checks(c, o);
+  const unconfirmedFlag = !!(c.isFlag && !c.picked);
+  const joinLabel = c.isFlag && c.flagWhy ? esc(c.flagWhy) : `same ${esc(kind(c))}?`;
   return `${stepper("who", c, st)}
   <h1>Is this TTE record the same ${esc(kind(c))} as the one in the news?</h1>
-  ${c.isFlag && c.flagWhy ? `<p class="flag">${esc(c.flagWhy)}.</p>` : ""}
   <section class="focus">
     ${news(c, st)}
-    <div class="join">same ${esc(kind(c))}?</div>
+    <div class="join${c.isFlag ? " flag-join" : ""}">${joinLabel}</div>
     <div class="side tte">
       <div class="label">${opts.length > 1 ? `Record ${st.cand + 1} of ${opts.length}` : "In TTE now"} <span class="src">${esc(recVocab(o.uid, o.rtype || c.type))} &middot; UID ${esc(o.uid)}</span></div>
       <h2 class="name">${esc(o.name)}</h2>
@@ -993,13 +1000,14 @@ function who(c, st) {
       ${o.npt ? `<p class="npt">Found through the name &ldquo;${esc(o.npt)}&rdquo;</p>` : ""}
       ${namesLine(c, o)}
       <ul class="checks">${rows.map(r => `<li class="${r.k}"><b>${r.label}</b><span>${r.text}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</span></li>`).join("")}</ul>
-      ${o.thin ? `<p class="npt">Only the name and the start of the description are shown for a search result.</p>` : `<button class="more" data-act="full">${st.full ? "Hide the full record &#9652;" : "Show the full record &#9662;"}</button>`}
+      ${o.thin ? `<p class="npt">Only the name and the start of the description are shown for a search result.</p>` : `<button class="more" data-act="full">${st.full ? "Hide the full record &#9652;" : "Show the full record &#9662;"}</button>`}${c.isFlag && c.flagReason ? `<button class="more" data-act="why">${st.why ? "Hide why flagged &#9652;" : "Why flagged? &#9662;"}</button>` : ""}
+      ${st.why && c.isFlag && c.flagReason ? `<p class="whybox">${esc(c.flagReason)}</p>` : ""}
       ${st.full && !o.thin ? `<div class="full">${(o.fields.length ? o.fields : [{ key: "", value: "Nothing recorded" }]).map(x => `<div><span class="k">${esc(x.key)}</span><span>${esc(x.value)}</span></div>`).join("")}</div>` : ""}
       ${recTabs(c, st)}
     </div>
   </section>
   ${otherRow(c, st)}
-  ${actions(["same", `Same record${nCh ? ` (${nCh} change${nCh > 1 ? "s" : ""})` : ""}`, nCh ? "" : "already up to date", "go"],
+  ${actions(["same", `Same record${nCh ? ` (${nCh} change${nCh > 1 ? "s" : ""})` : ""}`, nCh ? "" : "already up to date", unconfirmedFlag ? "grey" : "go"],
             ["discard", "Discard", "", "red"],
             quiet(st))}`;
 }
@@ -2112,6 +2120,7 @@ function act(a, el) {
   if (PUSH.has(a)) st.hist.push(snapOf(st));
   if (a === "back") { const prev = st.hist.pop(); if (prev) Object.assign(st, prev); return draw(); }
   if (a === "full") { st.full = !st.full; return draw(); }
+  if (a === "why") { st.why = !st.why; return draw(); }
   if (a === "descfull") { st.descFull = !st.descFull; return draw(); }
   if (a === "src") { st.src = i; return draw(); }
   if (a === "csrc") { st.csrc[k] = i; return draw(); }

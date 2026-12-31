@@ -123,11 +123,17 @@ def edits_in(parts: list[dict]) -> tuple[list[str], list[dict]]:
 kept_ratio = survives
 
 FLAG_WHY = {
-    "FLAG_AMBIGUOUS": "Two records could be this entity",
+    "FLAG_AMBIGUOUS": "Same name — check the details",
     "FLAG_DB_DUPLICATE": "The knowledge base may hold duplicates",
     "RE_QUERY_REQUIRED": "May exist under another name",
     "OMITTED_EXACT": "The model gave no answer for this name; the record carries it",
 }
+
+
+def flag_why_for(action: str, n_options: int) -> str:
+    if action == "FLAG_AMBIGUOUS" and n_options > 1:
+        return "Several records share this name"
+    return FLAG_WHY.get(action, "")
 
 # Multi-valued authority fields are stored pipe-separated.
 DELIMITER = " | "
@@ -1380,7 +1386,8 @@ def build_cards(include_new: bool = True, backfill: bool = False,
                 "picked": p.get("matched_uid") or "",
                 "isFlag": is_flag,
                 "isNew": is_new,
-                "flagWhy": FLAG_WHY.get(p["resolution_action"], ""),
+                "flagWhy": flag_why_for(p["resolution_action"], len(options)),
+                "flagReason": (p.get("reasoning") or "") if is_flag else "",
                 "subject": entity["id"] in subject_ids,
                 "changes": changes,
                 "sources": [source],
@@ -1403,7 +1410,9 @@ def build_cards(include_new: bool = True, backfill: bool = False,
             card["isFlag"], card["flagWhy"] = False, ""
         elif p["resolution_action"] != "OMITTED_EXACT":
             card["isFlag"] = card["isFlag"] or is_flag
-            card["flagWhy"] = card["flagWhy"] or FLAG_WHY.get(p["resolution_action"], "")
+            card["flagWhy"] = card["flagWhy"] or flag_why_for(p["resolution_action"], len(options))
+            if is_flag and not card.get("flagReason"):
+                card["flagReason"] = p.get("reasoning") or ""
         card["subject"] = card["subject"] or entity["id"] in subject_ids
         seen = {o["uid"] for o in card["options"]}
         card["options"].extend(o for o in options if o["uid"] not in seen)
