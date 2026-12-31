@@ -123,7 +123,7 @@ def edits_in(parts: list[dict]) -> tuple[list[str], list[dict]]:
 kept_ratio = survives
 
 FLAG_WHY = {
-    "FLAG_AMBIGUOUS": "Same name — check the details",
+    "FLAG_AMBIGUOUS": "Same name, check the details",
     "FLAG_DB_DUPLICATE": "The knowledge base may hold duplicates",
     "RE_QUERY_REQUIRED": "May exist under another name",
     "OMITTED_EXACT": "The model gave no answer for this name; the record carries it",

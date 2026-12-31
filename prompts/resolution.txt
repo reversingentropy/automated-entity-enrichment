@@ -54,17 +54,15 @@ the same string.
 
 If the candidate's fields point somewhere else -- a different employer, a
 different profession, a different sphere entirely -- they are different
-entities. Omit the entity so it is created new; reserve FLAG_AMBIGUOUS for
-cases where the record is too sparse or the spheres overlap enough that a
-human needs to check.
+entities. Return FLAG_AMBIGUOUS, or omit the entity so it is created new.
 Never reconcile the difference by overwriting the record with the article's
 version: that destroys a correct record for a different person.
 
 Worked example. The article describes the chief executive of a small charity.
 The candidate matches the name exactly, but its Description reads "Deputy
 Managing Director (Monetary Policy & Investment)" at the central bank. Those
-are two people who share a name. Omit the entity so it is created new --
-never rewrite Title and Affiliations to force a match.
+are two people who share a name. The correct answer is FLAG_AMBIGUOUS, not a
+Title and Affiliations rewrite.
 
 WEIGH THE SIMILARITY SCORE.
 - 1.0 is an exact string match and is strong evidence.
@@ -179,9 +177,8 @@ RESOLUTION ACTIONS
    List them in "duplicate_db_ids".
 
 5. "FLAG_AMBIGUOUS"
-   Two plausible candidates, conflicting evidence, or a record too sparse to
-   tell whether a name match is the same person. Prefer this over a
-   low-confidence match, but omit obvious homonyms in unrelated spheres.
+   Conflicting evidence, a homonym clash, or not enough information to decide.
+   Prefer this over a low-confidence match.
 
 WRITE FIELD VALUES IN THE LANGUAGE OF THE RECORD BEING UPDATED.
 Candidates resolve to English canonical records, so field_updates values must
