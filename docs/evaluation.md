@@ -635,7 +635,7 @@ the article does not name.
 
 ## Matching {#matching}
 
-Written from `prompts/resolution.txt` (version 02d1954f).
+Written from `prompts/resolution.txt` (version cc7142d5).
 
 - **Same:** the name fits and something else agrees (job, employer,
   field), with nothing contradicting it.

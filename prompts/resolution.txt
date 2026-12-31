@@ -208,7 +208,7 @@ simply new. An empty list is a valid and common answer.
       "resolution_action": "MATCH_AND_UPDATE | RE_QUERY_REQUIRED | FLAG_DB_DUPLICATE | FLAG_AMBIGUOUS",
       "matched_id": "canonical_uid or null",
       "confidence": "high | medium | low",
-      "reasoning": "Why this action, citing the fields that decided it.",
+      "reasoning": "One short plain-English sentence (max 25 words) naming the specific clue or conflict, with no UIDs, field names, or similarity scores.",
       "field_updates": [
         { "field": "Exact Allowed Field Name", "strategy": "APPEND | MERGE | REPLACE | INSERT_RELATION", "value": "..." }
       ],
