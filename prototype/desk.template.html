@@ -704,7 +704,7 @@ function checks(c, o) {
   const rows = [];
   const nv = nameVerdict(c, o), otherType = o.rtype && o.rtype !== c.type;
   const romanised = !!o.romanised;
-  const unconfirmedFlag = !!(c.isFlag && !c.picked);
+  const unconfirmedFlag = !!c.isFlag;
   if (nv.k === "same") rows.push(unconfirmedFlag
     ? { k: "none", label: "– Name", text: esc(nv.a) + (normName(nv.a) === normName(nv.b) && nv.a === nv.b ? "" : " &nbsp;=&nbsp; " + esc(nv.b)) }
     : { k: "ok", label: "✓ Name", text: esc(nv.a) + (normName(nv.a) === normName(nv.b) && nv.a === nv.b ? "" : " &nbsp;=&nbsp; " + esc(nv.b)) });
@@ -986,8 +986,9 @@ function who(c, st) {
   if (!o) return create(c, st);
   const nCh = rowsFor(c, o).length;
   const rows = checks(c, o);
-  const unconfirmedFlag = !!(c.isFlag && !c.picked);
+  const unconfirmedFlag = !!c.isFlag;
   const joinLabel = c.isFlag && c.flagWhy ? esc(c.flagWhy) : `same ${esc(kind(c))}?`;
+  const hasWhy = !!(c.isFlag && c.flagReason && !c.flagReason.startsWith("Not returned by the model"));
   return `${stepper("who", c, st)}
   <h1>Is this TTE record the same ${esc(kind(c))} as the one in the news?</h1>
   <section class="focus">
@@ -1000,8 +1001,8 @@ function who(c, st) {
       ${o.npt ? `<p class="npt">Found through the name &ldquo;${esc(o.npt)}&rdquo;</p>` : ""}
       ${namesLine(c, o)}
       <ul class="checks">${rows.map(r => `<li class="${r.k}"><b>${r.label}</b><span>${r.text}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</span></li>`).join("")}</ul>
-      ${o.thin ? `<p class="npt">Only the name and the start of the description are shown for a search result.</p>` : `<button class="more" data-act="full">${st.full ? "Hide the full record &#9652;" : "Show the full record &#9662;"}</button>`}${c.isFlag && c.flagReason ? `<button class="more" data-act="why">${st.why ? "Hide why flagged &#9652;" : "Why flagged? &#9662;"}</button>` : ""}
-      ${st.why && c.isFlag && c.flagReason ? `<p class="whybox">${esc(c.flagReason)}</p>` : ""}
+      ${o.thin ? `<p class="npt">Only the name and the start of the description are shown for a search result.</p>` : `<button class="more" data-act="full">${st.full ? "Hide the full record &#9652;" : "Show the full record &#9662;"}</button>`}${hasWhy ? `<button class="more" data-act="why">${st.why ? "Hide why flagged &#9652;" : "Why flagged? &#9662;"}</button>` : ""}
+      ${st.why && hasWhy ? `<p class="whybox">${esc(c.flagReason)}</p>` : ""}
       ${st.full && !o.thin ? `<div class="full">${(o.fields.length ? o.fields : [{ key: "", value: "Nothing recorded" }]).map(x => `<div><span class="k">${esc(x.key)}</span><span>${esc(x.value)}</span></div>`).join("")}</div>` : ""}
       ${recTabs(c, st)}
     </div>
