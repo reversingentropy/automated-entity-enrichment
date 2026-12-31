@@ -83,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
 
     processed = 0
     entities_total = 0
+    fetch_failed = 0
     failed = 0
     last_read: dict[str, float] = {}
     position = 0
@@ -106,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
                           f"{MAX_ATTEMPTS}): {exc}")
                 if not args.dry_run:
                     record_fetch_failure(article["id"], attempts, str(exc))
-                failed += 1
+                fetch_failed += 1
         if not read:
             continue
 
@@ -143,8 +144,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\n{verb} {processed}/{len(articles)} article(s), "
           f"{entities_total} entit(ies) extracted.")
 
+    if fetch_failed:
+        print(f"{fetch_failed} article(s) could not be read and will be retried next run.")
     if failed:
-        print(f"{failed} article(s) failed and will be retried next run.")
+        print(f"{failed} article(s) failed extraction and will be retried next run.")
         return 1
     return 0
 

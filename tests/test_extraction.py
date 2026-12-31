@@ -100,3 +100,20 @@ def test_a_queue_is_shared_out_and_an_article_left_out_of_the_answer_stays_queue
     assert run["saved"] == [1, 2, 4, 6, 7] and run["failures"] == [3]
     # Every page after the first from the same site waited for the one before.
     assert sum(1 for p in run["pauses"] if p > scraper.PAUSE - 1) == 6
+
+
+def test_unreadable_pages_alone_do_not_fail_the_run(run):
+    run["queue"](1, 2, 3, gone={2})
+    assert job2.main([]) == 0
+    assert run["saved"] == [1, 3] and run["failures"] == [2]
+
+
+def test_short_page_error_reports_html_length_and_title(monkeypatch):
+    class FakeResponse:
+        text = "<html><head><title>Just a moment...</title></head><body></body></html>"
+        def raise_for_status(self): pass
+    monkeypatch.setattr(scraper.httpx, "get", lambda *a, **kw: FakeResponse())
+    with pytest.raises(scraper.ScrapeError) as exc:
+        scraper.scrape("https://www.straitstimes.com/example")
+    msg = str(exc.value)
+    assert "only 0 chars" in msg and "html=" in msg and "Just a moment..." in msg

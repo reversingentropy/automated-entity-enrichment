@@ -71,9 +71,12 @@ def scrape(url: str) -> str:
 
     text = text_from(response.text)
     if len(text) < minimum_for(text):
+        soup = BeautifulSoup(response.text, "html.parser")
+        title = soup.title.get_text(" ", strip=True) if soup.title else ""
+        detail = f"html={len(response.text)} chars" + (f", title={title!r}" if title else "")
         raise ScrapeError(
             f"only {len(text)} chars from {url} "
-            f"(minimum {minimum_for(text)}) -- likely a paywall or error page"
+            f"(minimum {minimum_for(text)}; {detail}) -- likely a paywall, bot block, or error page"
         )
     return text
 
